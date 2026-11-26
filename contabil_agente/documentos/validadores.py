@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import Callable, Optional, Pattern, Tuple
 
 
 def so_digitos(valor: object) -> str:
@@ -77,3 +77,32 @@ def mascarar_cpf(valor: object) -> str:
 def mascarar_cnpj(valor: object) -> str:
     c = so_digitos(valor)
     return f"**.{c[2:5]}.{c[5:8]}/****-**" if len(c) == 14 else "***"
+
+
+# Do mais longo para o mais curto: uma chave de acesso contém um CNPJ, que não pode ser trocado antes. Só casa o que passa no
+# dígito verificador: número de lei, valor em reais ou data não são confundidos com identificador.
+PADROES_DE_IDENTIFICADORES: Tuple[Tuple[str, "Pattern[str]", Callable[[object], bool]], ...] = (
+    ("CHAVE", re.compile(r"(?<!\d)(?:\d{4}[ .]?){10}\d{4}(?!\d)"), validar_chave_acesso),
+    ("CNPJ", re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)"), validar_cnpj),
+    ("CPF", re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)"), validar_cpf),
+    ("PIS", re.compile(r"(?<!\d)\d{3}\.?\d{5}\.?\d{2}-?\d(?!\d)"), validar_pis),
+)
+
+
+def mascarar_identificadores(texto: str) -> Tuple[str, int]:
+    """Troca CPF, CNPJ, PIS e chave de acesso válidos por ``[CPF]``, ``[CNPJ]``, ``[PIS]`` e ``[CHAVE]``.
+
+    Devolve o texto e quantos identificadores foram trocados. Diferente do ``Pseudonimizador`` do chat, a troca não tem
+    volta: serve para o que é guardado (o índice da busca), não para o que vai e volta numa conversa.
+    """
+    total = 0
+    for rotulo, padrao, valido in PADROES_DE_IDENTIFICADORES:
+        def trocar(m: "re.Match[str]", rotulo: str = rotulo, valido: Callable[[object], bool] = valido) -> str:
+            nonlocal total
+            if not valido(so_digitos(m.group(0))):
+                return m.group(0)
+            total += 1
+            return f"[{rotulo}]"
+
+        texto = padrao.sub(trocar, texto)
+    return texto, total

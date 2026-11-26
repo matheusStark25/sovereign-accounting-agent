@@ -63,3 +63,10 @@ groups:
         annotations:
           summary: "O canal de voz está falhando (transcrição ou auditoria)."
           description: "Rode `python -m agente_v2.cli verificar-ia` para conferir a chave e o modelo do Whisper."
+
+      - alert: BuscaNaLegislacaoComErro
+        expr: sum(increase(agente_rag_buscas_total{resultado="erro"}[10m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A busca na legislação (RAG) falhou ao responder."
+          description: "Índice ou modelo com problema. No contêiner da API, `python -m agente_v2.cli consultar-legislacao férias` mostra o erro."

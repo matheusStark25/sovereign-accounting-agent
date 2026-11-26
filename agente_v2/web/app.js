@@ -172,13 +172,32 @@
   const NOMES_FERRAMENTAS = {
     calcular: "motor de cálculo", tabela_vigente: "tabela oficial", documentos_recentes: "documentos da empresa",
     conciliar_fechamento: "conciliação", validar_identificadores: "validação", verificar_conformidade: "regras de conformidade",
+    consultar_legislacao: "legislação",
   };
+  const HOST_DAS_LEIS = "www.planalto.gov.br";
+
+  /* Só vira link o endereço HTTPS do planalto (o texto oficial); qualquer outro não aparece. */
+  function linkDaLei(link) {
+    try { const u = new URL(link); return u.protocol === "https:" && u.hostname === HOST_DAS_LEIS; }
+    catch (e) { return false; }
+  }
+
+  /* Os trechos de lei que a busca trouxe: a citação com o link do planalto (as citadas na resposta primeiro). */
+  function fontes(lista) {
+    const validas = (lista || []).filter((f) => typeof f.link === "string" && linkDaLei(f.link));
+    if (!validas.length) return null;
+    validas.sort((a, b) => Number(b.citada) - Number(a.citada));
+    return el("div", { class: "fontes" }, "Fontes: ", ...validas.flatMap((f, i) => [i ? " · " : "",
+      el("a", { href: f.link, target: "_blank", rel: "noopener noreferrer", class: f.citada ? "citada" : "", texto: f.citacao })]));
+  }
 
   /* Monta a resposta da assistente dentro da mensagem ``m``. */
   function preencherResposta(m, texto, r) {
     m.replaceChildren(r && r.dados_calculados && !(r.ferramentas || []).length ? demonstrativo(texto) : textoRico(texto));
     const usadas = [...new Set((r && r.ferramentas || []).filter((f) => f.status === "ok").map((f) => NOMES_FERRAMENTAS[f.ferramenta] || f.ferramenta))];
     if (usadas.length) m.append(el("div", { class: "consultas" }, "Consultou: ", ...usadas.flatMap((u, i) => [i ? " · " : "", el("b", { texto: u })])));
+    const lista = fontes(r && r.fontes);
+    if (lista) m.append(lista);
     if (r && r.dados_calculados) m.append(el("div", { class: "acoes" }, botaoPdf()));
   }
 

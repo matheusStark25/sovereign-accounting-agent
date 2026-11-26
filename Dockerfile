@@ -7,7 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     DATA_DIR=/data \
-    AGENTE_ENV=production
+    AGENTE_ENV=production \
+    RAG_MODELOS_DIR=/opt/rag/modelos \
+    RAG_INDICE=/opt/rag/legislacao.sqlite
 
 WORKDIR /app
 # correções de segurança do sistema base (o CI passa o trivy na imagem pronta)
@@ -25,6 +27,11 @@ RUN pip install --upgrade pip \
 COPY agente_v2 ./agente_v2
 COPY contabil_agente ./contabil_agente
 COPY rules ./rules
+
+# Busca na legislação (RAG): os dois modelos (baixados da revisão fixa e conferidos pelo SHA-256) e o índice das leis do
+# corpus versionado entram na imagem. Ela sobe e busca sem internet, e o índice que roda é o que foi construído aqui. Fica
+# fora de /data (volume) e é do root: o usuário da aplicação só lê.
+RUN python -m agente_v2.cli indexar-legislacao
 
 RUN useradd --system --uid 10001 --create-home app \
     && mkdir -p /data \

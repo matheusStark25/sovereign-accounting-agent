@@ -1,0 +1,76 @@
+# Leis do corpus da busca na legislação (RAG): o texto compilado publicado no planalto.gov.br, só o que está em vigor.
+# São as normas que a Maria Helena pode citar (veja contabil_agente/core/prompts.py).
+#
+# Atualizar o texto (baixa as páginas e regrava os .json desta pasta):  python -m agente_v2.cli atualizar-legislacao
+# Reconstruir o índice depois:                                            python -m agente_v2.cli indexar-legislacao
+#
+# Texto de lei não tem proteção de direito autoral no Brasil (Lei nº 9.610/1998, art. 8º, IV); por isso ele fica no
+# repositório, com o endereço, a data da consulta e o SHA-256 da página de onde saiu.
+#
+# inicio: expressão regular do parágrafo onde a lei começa, quando a página traz antes outro ato com artigos próprios
+# (a CLT vem depois do decreto-lei que a aprova).
+# apelidos: nomes por extenso que a conferência de citação reconhece (rag/citacoes.py), além da sigla e do número.
+
+fontes:
+  - id: clt
+    sigla: CLT
+    nome: Consolidação das Leis do Trabalho (Decreto-Lei nº 5.452, de 1º de maio de 1943)
+    apelidos: [Consolidação das Leis do Trabalho]
+    url: https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452.htm
+    inicio: "^CONSOLIDA[ÇC][ÃA]O DAS LEIS DO TRABALHO$"
+
+  - id: lei-4090-1962
+    sigla: Lei 4.090/1962
+    nome: Lei nº 4.090, de 13 de julho de 1962 (gratificação de Natal, o 13º salário)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l4090.htm
+
+  - id: lei-4749-1965
+    sigla: Lei 4.749/1965
+    nome: Lei nº 4.749, de 12 de agosto de 1965 (pagamento do 13º salário)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l4749.htm
+
+  - id: lei-12506-2011
+    sigla: Lei 12.506/2011
+    nome: Lei nº 12.506, de 11 de outubro de 2011 (aviso prévio proporcional)
+    url: https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12506.htm
+
+  - id: lei-8036-1990
+    sigla: Lei 8.036/1990
+    nome: Lei nº 8.036, de 11 de maio de 1990 (Fundo de Garantia do Tempo de Serviço, FGTS)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l8036consol.htm
+
+  - id: lei-8212-1991
+    sigla: Lei 8.212/1991
+    nome: Lei nº 8.212, de 24 de julho de 1991 (custeio da Seguridade Social, contribuições ao INSS)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l8212cons.htm
+
+  - id: lei-7713-1988
+    sigla: Lei 7.713/1988
+    nome: Lei nº 7.713, de 22 de dezembro de 1988 (Imposto de Renda)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l7713.htm
+
+  - id: lei-9250-1995
+    sigla: Lei 9.250/1995
+    nome: Lei nº 9.250, de 26 de dezembro de 1995 (Imposto de Renda das pessoas físicas)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l9250.htm
+
+  - id: lei-11482-2007
+    sigla: Lei 11.482/2007
+    nome: Lei nº 11.482, de 31 de maio de 2007 (tabela progressiva mensal do Imposto de Renda)
+    url: https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2007/lei/l11482.htm
+
+  - id: lei-9430-1996
+    sigla: Lei 9.430/1996
+    nome: Lei nº 9.430, de 27 de dezembro de 1996 (multa e juros de tributo federal)
+    url: https://www.planalto.gov.br/ccivil_03/leis/l9430.htm
+
+  - id: lc-123-2006
+    sigla: LC 123/2006
+    nome: Lei Complementar nº 123, de 14 de dezembro de 2006 (Simples Nacional e MEI)
+    url: https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp123.htm
+
+  - id: lgpd
+    sigla: LGPD
+    nome: Lei nº 13.709, de 14 de agosto de 2018 (Lei Geral de Proteção de Dados Pessoais)
+    apelidos: [Lei Geral de Proteção de Dados Pessoais, Lei Geral de Proteção de Dados]
+    url: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm

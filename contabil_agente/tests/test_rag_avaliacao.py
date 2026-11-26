@@ -1,0 +1,114 @@
+"""Portão de qualidade da busca na legislação, nos dois conjuntos de perguntas: se o recall@5, o MRR ou a abstenção do modo
+padrão caírem abaixo do medido, o CI falha.
+
+- Calibração (``avaliacao.yaml``, 72 perguntas do corpus e 14 de fora): onde os limiares, o corte dos pares em 256 tokens,
+  o ``RECLASSIFICAR`` e o modo padrão foram escolhidos. As comparações entre etapas valem aqui.
+- Separado (``avaliacao_separada.yaml``, 24 + 6): escrito com a configuração congelada, rodado uma vez em 26/11/2026 e
+  nunca usado para ajustar nada. Aqui só há pisos, e o SHA-256 do arquivo é conferido: mudar uma pergunta reprova o build.
+
+Os pisos ficam uma pergunta abaixo do medido em cada conjunto (a multiplicação em int8 pode empatar diferente em outra CPU).
+No GitHub Actions, as duas tabelas vão para o resumo da execução e viram uma anotação pública.
+"""
+
+import hashlib
+import os
+from fractions import Fraction
+
+import pytest
+
+from contabil_agente.rag import avaliacao
+from contabil_agente.rag.busca import MODO_PADRAO, MODOS
+from contabil_agente.rag.corpus import carregar_corpus
+
+# Medido em 26/11/2026 (protocolo de 3 voltas, Ryzen 3 3200G parado), modo padrão (híbrido + reclassificação):
+# - calibração: recall@5 65/72, MRR@10 0,725; 10 de 14 fora do corpus recusadas; 66 de 72 com trecho; artigo certo chega
+#   ao modelo em 62 de 72;
+# - separado: recall@5 20/24, MRR@10 0,684; 4 de 6 recusadas; 20 de 24 com trecho; artigo certo chega em 18 de 24.
+MEDIDO = {
+    "calibracao": {"acertos_5": 65, "mrr": 0.7247, "recusadas": 10, "respondidas": 66, "relevante": 62, "perguntas": 72, "fora": 14},
+    "separado": {"acertos_5": 20, "mrr": 0.684, "recusadas": 4, "respondidas": 20, "relevante": 18, "perguntas": 24, "fora": 6},
+}
+TETO_LATENCIA_P95_MS = 20_000  # folga larga: pega erro grosseiro (modelo recarregado a cada busca), não a CPU do runner
+
+
+@pytest.fixture(scope="module", params=list(avaliacao.CONJUNTOS))
+def conjunto(request):
+    return request.param
+
+
+@pytest.fixture(scope="module")
+def perguntas(conjunto):
+    return avaliacao.carregar_perguntas(avaliacao.CONJUNTOS[conjunto])
+
+
+@pytest.fixture(scope="module")
+def resultados(base_legislacao, conjunto, perguntas):
+    medidos = avaliacao.avaliar(base_legislacao, perguntas, MODOS)
+    resumo = os.environ.get("GITHUB_STEP_SUMMARY")
+    if resumo:
+        with open(resumo, "a", encoding="utf-8") as f:
+            f.write(f"### Busca na legislação: {avaliacao.TITULOS[conjunto]}\n\n{avaliacao.tabela_markdown(medidos)}\n\n")
+        padrao = medidos[MODO_PADRAO]
+        print(f"::notice title=Busca na legislação ({conjunto})::recall@5 {padrao.recall[5]:.2f}, MRR@10 {padrao.mrr:.2f}, "
+              f"p50 {padrao.latencia_ms_p50:.0f} ms, p95 {padrao.latencia_ms_p95:.0f} ms ({padrao.perguntas} perguntas)")
+    return medidos
+
+
+def test_gabarito_confere_com_o_texto_da_lei(conjunto, perguntas):
+    assert avaliacao.conferir_gabarito(perguntas, carregar_corpus()) == []
+    com_resposta = [p for p in perguntas if p.tem_resposta]
+    assert (len(com_resposta), len(perguntas) - len(com_resposta)) == (MEDIDO[conjunto]["perguntas"], MEDIDO[conjunto]["fora"])
+    assert len({p.pergunta for p in perguntas}) == len(perguntas)  # sem pergunta repetida
+
+
+# O SHA-256 registrado antes da execução única (26/11/2026 19:27:53). Mudar uma pergunta do conjunto separado reprova o
+# build: um conjunto novo precisa de registro novo, com a configuração congelada, e de uma execução única nova.
+SHA256_DO_CONJUNTO_SEPARADO = "2179bc553abca16b00da886ac0c602b221bd736267fcdaa214f2383130d4ee37"
+
+
+def test_o_conjunto_separado_e_o_registrado_antes_da_execucao():
+    conteudo = avaliacao.CAMINHO_DO_CONJUNTO_SEPARADO.read_bytes().replace(b"\r\n", b"\n")  # o mesmo em qualquer checkout
+    assert hashlib.sha256(conteudo).hexdigest() == SHA256_DO_CONJUNTO_SEPARADO
+
+
+def test_o_conjunto_separado_nao_repete_pergunta_nem_artigo_da_calibracao():
+    calibracao = avaliacao.carregar_perguntas(avaliacao.CAMINHO_DAS_PERGUNTAS)
+    separado = avaliacao.carregar_perguntas(avaliacao.CAMINHO_DO_CONJUNTO_SEPARADO)
+    assert not {p.pergunta for p in separado} & {p.pergunta for p in calibracao}
+    assert not {e for p in separado for e in p.esperado} & {e for p in calibracao for e in p.esperado}
+
+
+def test_portao_do_modo_padrao(conjunto, resultados):
+    medido, padrao = MEDIDO[conjunto], resultados[MODO_PADRAO]
+    tabela = avaliacao.tabela_markdown(resultados)
+    assert padrao.recall[5] >= Fraction(medido["acertos_5"] - 1, medido["perguntas"]), tabela
+    assert padrao.mrr >= medido["mrr"] - 1 / medido["perguntas"], tabela
+    assert padrao.latencia_ms_p95 < TETO_LATENCIA_P95_MS
+
+
+def test_fora_do_corpus_a_busca_diz_que_nao_achou_e_o_artigo_certo_chega_ao_modelo(conjunto, resultados):
+    """A abstenção e o que chega ao modelo, com uma pergunta de folga sobre o medido (ver MEDIDO)."""
+    medido, padrao = MEDIDO[conjunto], resultados[MODO_PADRAO]
+    assert padrao.recusadas_fora_do_corpus >= medido["recusadas"] - 1
+    assert padrao.respondidas >= medido["respondidas"] - 1
+    assert padrao.recall_relevante_5 >= Fraction(medido["relevante"] - 1, medido["perguntas"])
+
+
+def test_cada_etapa_paga_o_que_custa_na_calibracao(conjunto, resultados):
+    """Só o que a medição mostra, e só na calibração (no conjunto separado, o que der é publicado como deu):
+
+    - a reclassificação melhora o recall@5 e o MRR sobre o híbrido;
+    - nos 20 trechos que o cross-encoder lê (recall@20), o híbrido acha pelo menos o que os vetores acham sozinhos.
+
+    O que a medição NÃO mostra fica fora daqui: que o BM25 se paga (nos 20, híbrido e vetores empatam), ou que o híbrido
+    com reclassificação ganha de vetores com reclassificação (empatam, com uma pergunta de diferença para cada lado).
+    """
+    if conjunto != "calibracao":
+        pytest.skip("comparações entre etapas: só no conjunto de calibração")
+    hibrido, final = resultados["hibrido"], resultados[MODO_PADRAO]
+    assert final.recall[5] > hibrido.recall[5] and final.mrr > hibrido.mrr
+    assert hibrido.recall[20] >= resultados["vetor"].recall[20]
+
+
+def test_percentil_interpolado():
+    assert avaliacao._percentil([10, 20, 30, 40], 0.5) == 25 and avaliacao._percentil([5], 0.95) == 5 and avaliacao._percentil([], 0.5) == 0

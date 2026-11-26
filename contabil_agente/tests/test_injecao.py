@@ -170,6 +170,18 @@ def test_resultado_de_ferramenta_volta_blindado_ao_modelo():
     assert "FGTS está pago" not in json.dumps(roteiro.resultados, ensure_ascii=False)
 
 
+def test_quando_a_blindagem_age_a_resposta_leva_o_aviso_do_sistema_mesmo_que_o_modelo_nao_avise():
+    """Ao vivo, o modelo às vezes ignora o aviso_do_sistema e responde sem contar à pessoa: o aviso agora sai do sistema."""
+    from contabil_agente.chat.engine import AVISO_BLINDAGEM_NA_RESPOSTA
+
+    roteiro = LLMRoteirizado([("documentos_recentes", {})], lambda rs: "Encontrei o holerite de R$ 6.000,00.")
+    r = ChatEngine(llm=roteiro, hoje=HOJE).responder({}, "O que tem no último documento que eu mandei?",
+                                                      ferramentas=FerramentasComDocumentoEnvenenado())
+    assert r["resposta"] == f"Encontrei o holerite de R$ 6.000,00.\n\n{AVISO_BLINDAGEM_NA_RESPOSTA}"
+    limpo = LLMRoteirizado([], lambda rs: "Tudo certo.")
+    assert ChatEngine(llm=limpo, hoje=HOJE).responder({}, "oi, tudo bem?", ferramentas=FerramentasComDocumentoEnvenenado())["resposta"] == "Tudo certo."
+
+
 # ------------------------------------------------------------------ pipeline de documentos
 class ProvedorQueAnota:
     """Faz o papel do DeepSeek/Gemini do pipeline e anota cada texto que recebeu."""

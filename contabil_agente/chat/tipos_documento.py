@@ -101,7 +101,7 @@ def extrair_salario(texto: str) -> Optional[str]:
     m = re.search(r"sal[aá]rio\s+(?:de\s+)?(?:R\$\s*)?([\d\.,]+)", texto, re.IGNORECASE)
     if m:
         return m.group(1).replace(".", "").replace(",", ".")
-    m = re.search(r"([\d\.,]+)\s*(?:reais|real)", texto, re.IGNORECASE)
+    m = re.search(r"(?<![\d\.,])([\d\.,]++)\s*+(?:reais|real)", texto, re.IGNORECASE)  # sem retrocesso: era quadrático
     if m:
         return m.group(1).replace(".", "").replace(",", ".")
     return None
@@ -205,7 +205,8 @@ def extrair_aviso_previo(texto: str) -> Optional[str]:
 
 def extrair_dias_ferias(texto: str) -> Optional[int]:
     """Extrai quantidade de dias de férias."""
-    m = re.search(r"(\d+)\s*dias?\s*(?:de\s+)?f[eé]rias", texto, re.IGNORECASE)
+    # (?<!\d) e quantificadores possessivos: numa sequência longa de dígitos, o \d+ solto recomeçava em cada posição (quadrático)
+    m = re.search(r"(?<!\d)(\d++)\s*+dias?\s*+(?:de\s++)?f[eé]rias", texto, re.IGNORECASE)
     if m:
         return int(m.group(1))
     m = re.search(r"f[eé]rias\s+(?:de\s+)?(\d+)\s*dias?", texto, re.IGNORECASE)
@@ -293,7 +294,7 @@ def extrair_mes_referencia(texto: str) -> Optional[str]:
 
 def extrair_horas_extras(texto: str) -> Optional[float]:
     """Extrai quantidade de horas extras."""
-    m = re.search(r"(\d+(?:[,\.]\d+)?)\s*(?:horas?\s+)?extras?", texto, re.IGNORECASE)
+    m = re.search(r"(?<!\d)(\d++(?:[,\.]\d++)?)\s*+(?:horas?\s++)?extras?", texto, re.IGNORECASE)
     if m:
         return float(m.group(1).replace(",", "."))
     return None
@@ -301,7 +302,7 @@ def extrair_horas_extras(texto: str) -> Optional[float]:
 
 def extrair_faltas(texto: str) -> Optional[int]:
     """Extrai quantidade de faltas."""
-    m = re.search(r"(\d+)\s*faltas?", texto, re.IGNORECASE)
+    m = re.search(r"(?<!\d)(\d++)\s*+faltas?", texto, re.IGNORECASE)
     if m:
         return int(m.group(1))
     m = re.search(r"faltou\s+(\d+)\s*dias?", texto, re.IGNORECASE)
@@ -312,7 +313,7 @@ def extrair_faltas(texto: str) -> Optional[int]:
 
 def extrair_dependentes(texto: str) -> Optional[int]:
     """Extrai número de dependentes."""
-    m = re.search(r"(\d+)\s*dependentes?", texto, re.IGNORECASE)
+    m = re.search(r"(?<!\d)(\d++)\s*+dependentes?", texto, re.IGNORECASE)
     if m:
         return int(m.group(1))
     m = re.search(r"dependentes?\s*[:=]?\s*(\d+)", texto, re.IGNORECASE)
@@ -435,7 +436,7 @@ TIPOS_DOCUMENTO = {
             "salario": extrair_salario,
             "meses_trabalhados": lambda t: (
                 int(m.group(1))
-                if (m := re.search(r"(\d+)\s*meses?", t, re.IGNORECASE))
+                if (m := re.search(r"(?<!\d)(\d++)\s*+meses?", t, re.IGNORECASE))
                 else None
             ),
             "data_admissao": extrair_data_admissao,
@@ -590,7 +591,7 @@ TIPOS_DOCUMENTO = {
             "mes_referencia": extrair_mes_referencia,
             "meses": lambda t: (
                 int(m.group(1))
-                if (m := re.search(r"(\d+)\s*meses?", t, re.IGNORECASE))
+                if (m := re.search(r"(?<!\d)(\d++)\s*+meses?", t, re.IGNORECASE))
                 else None
             ),
         },

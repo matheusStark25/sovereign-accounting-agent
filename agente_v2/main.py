@@ -23,9 +23,12 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 
 from contabil_agente.calc import servico
 from contabil_agente.chat import ChatEngine, ChatError, ChatStore, llm_do_ambiente
-from contabil_agente.chat.ferramentas import Ferramentas
+from contabil_agente.chat.ferramentas import ErroDeFerramenta, Ferramentas
+from contabil_agente.rag.busca import legislacao_do_ambiente
+from contabil_agente.security.injecao import AVISO_FERRAMENTA, blindar
 import hashlib
 import hmac as _hmac
+import threading
 
 from contabil_agente.documentos import gerar_pdf_calculo, hash_do_resultado
 from contabil_agente.documentos.validadores import validar_chave_acesso, validar_cnpj, validar_cpf
@@ -61,6 +64,7 @@ from contabil_agente.middleware.observabilidade import instalar_observabilidade
 from contabil_agente.middleware.seguranca import aplicar_protecoes
 from contabil_agente.resilience.readiness import readiness_check
 
+from . import documentacao
 from .auth import exigir, get_auth, token_da_requisicao, usuario_atual
 from .config import settings
 from .logging_setup import setup_logging
@@ -74,6 +78,7 @@ LOGINS = Counter("agente_logins_total", "Tentativas de login", ["resultado"])
 CALCULOS = Counter("agente_calculos_total", "Cálculos executados", ["tipo", "resultado"])
 MENSAGENS = Counter("agente_chat_mensagens_total", "Mensagens de chat processadas")
 INJECOES = Counter("agente_prompt_injection_total", "Possíveis prompt injections detectadas", ["origem"])
+CITACOES_SEM_FONTE = Counter("agente_rag_citacoes_sem_fonte_total", "Respostas do chat que citaram artigo de lei sem fonte numa ferramenta")
 
 TAMANHO_MAXIMO_JSON = 1_000_000
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -138,6 +143,12 @@ class NovoUsuario(BaseModel):
 class PedidoSegundoFator(BaseModel):
     senha: str = Field(min_length=1, max_length=200)
     codigo: str = Field(min_length=1, max_length=32)
+
+
+class ConsultaLegislacao(BaseModel):
+    pergunta: str = Field(min_length=1, max_length=500)
+    fonte: Optional[str] = Field(default=None, max_length=40)
+    quantidade: int = Field(default=5, ge=1, le=8)
 
 
 # ------------------------------------------------------------------- utilidades
@@ -206,8 +217,17 @@ def _bootstrap_admin(auth: AuthService) -> None:
 
 # ------------------------------------------------------------------------- app
 def ferramentas_da_assistente(app: FastAPI, tenant: str) -> Ferramentas:
-    """As ferramentas da Maria Helena para esta empresa: cálculo, tabelas, documentos da empresa, conciliação, validação."""
-    return Ferramentas(tenant, historico=getattr(app.state.dispatcher, "historico", None), lgpd=app.state.lgpd)
+    """As ferramentas da Maria Helena para esta empresa: cálculo, tabelas, documentos da empresa, conciliação, validação e,
+    com o índice instalado, a busca na legislação."""
+    return Ferramentas(tenant, historico=getattr(app.state.dispatcher, "historico", None), lgpd=app.state.lgpd,
+                       legislacao=app.state.legislacao)
+
+
+def _aquecer_legislacao(base: Any) -> None:
+    try:
+        base.aquecer()
+    except Exception:  # noqa: BLE001 - a busca avisa na primeira consulta; a API continua de pé
+        logger.exception("Não consegui carregar os modelos da busca na legislação")
 
 
 def create_app(
@@ -220,8 +240,13 @@ def create_app(
     governanca: Optional[GovernanceManager] = None,
     stt: Any = None,
     ancorador: Any = None,
+    legislacao: Any = None,
 ) -> FastAPI:
-    app = FastAPI(title=settings.PROJECT_NAME, docs_url="/docs" if settings.ENV == "dev" else None, redoc_url=None)
+    # A documentação interativa e o schema OpenAPI só existem no modo dev: fora dele, /docs e /openapi.json dão 404 (o schema
+    # descreve a API inteira e não pode ficar público sem login). A página /docs é a de documentacao.py (nonce, SRI, sem host
+    # de terceiro), não a padrão do FastAPI.
+    dev = settings.ENV == "dev"
+    app = FastAPI(title=settings.PROJECT_NAME, docs_url=None, redoc_url=None, openapi_url="/openapi.json" if dev else None)
     precisa_de_segredos = auth is None or audit is None or engine is None or dispatcher is None
     vault = VaultClient.do_ambiente() if precisa_de_segredos else None
     # Segredos: Vault (se configurado) por cima do ambiente. Vault configurado e fora do ar = a API não sobe.
@@ -229,6 +254,10 @@ def create_app(
     app.state.vault = vault
     app.state.auth = auth or AuthService(AuthSettings.from_env(segredos))
     app.state.chat_engine = engine or ChatEngine(llm=llm_do_ambiente(segredos), persona=segredos.get("AGENTE_PERSONA") or "MARIA_HELENA")
+    # busca na legislação (RAG): o índice de RAG_INDICE com os modelos de RAG_MODELOS_DIR; sem índice, fica desligada
+    app.state.legislacao = legislacao if legislacao is not None else legislacao_do_ambiente(segredos)
+    if legislacao is None and app.state.legislacao is not None:
+        threading.Thread(target=_aquecer_legislacao, args=(app.state.legislacao,), name="aquecer-legislacao", daemon=True).start()
     app.state.ferramentas_da_assistente = lambda tenant: ferramentas_da_assistente(app, tenant)
     app.state.chat_store = store or ChatStore(settings.CHAT_DB_PATH)
     app.state.stt = stt if stt is not None else stt_do_ambiente(segredos)  # voz: Whisper pela Groq quando há GROQ_API_KEY
@@ -266,8 +295,14 @@ def create_app(
     app.state.limite_chat = LimiteDeUso(maximo=60, janela_segundos=60)
     _bootstrap_admin(app.state.auth)
 
-    aplicar_protecoes(app, TAMANHO_MAXIMO_JSON, settings.ALLOWED_ORIGINS, https=os.environ.get("HTTPS_ONLY", "").lower() in ("1", "true", "yes", "sim"))
+    aplicar_protecoes(app, TAMANHO_MAXIMO_JSON, settings.ALLOWED_ORIGINS, https=os.environ.get("HTTPS_ONLY", "").lower() in ("1", "true", "yes", "sim"),
+                      csp_por_caminho={documentacao.CAMINHO: documentacao.csp_da_requisicao} if dev else None)
     instalar_observabilidade(app)
+
+    if dev:
+        @app.get(documentacao.CAMINHO, include_in_schema=False)
+        def docs(request: Request):
+            return documentacao.pagina(request, app.title, app.openapi_url)
 
     # ---------------------------------------------------------------- saúde
     @app.get("/health")
@@ -284,7 +319,9 @@ def create_app(
         pronto = readiness_check({"vault": vault} if vault is not None else {}, disk_threshold=95.0)
         if pronto["status"] != "ready":
             raise HTTPException(status_code=503, detail=f"Indisponível: {pronto['reason']}.")
-        return {"status": "ready", "llm": request.app.state.chat_engine._llm is not None, "vault": vault is not None}
+        legislacao = request.app.state.legislacao
+        return {"status": "ready", "llm": request.app.state.chat_engine._llm is not None, "vault": vault is not None,
+                "legislacao": legislacao.indice.id[:12] if legislacao is not None else None}
 
     @app.get("/metrics")
     def metrics():
@@ -445,6 +482,8 @@ def create_app(
                 INJECOES.labels(evento["origem"].split(":")[0]).inc()
             _auditar(request, "security_alert", usuario, "Possível prompt injection na conversa", sucesso=False, obrigatoria=False,
                      sessao=sid, eventos=seguranca)
+        if resultado.get("citacoes_sem_fonte"):
+            CITACOES_SEM_FONTE.inc()
         return {
             "session_id": sid,
             "response": resultado["resposta"],
@@ -452,8 +491,39 @@ def create_app(
             "tipo": resultado.get("tipo"),
             "dados_calculados": resultado.get("dados_calculados"),
             "ferramentas": resultado.get("ferramentas") or [],
+            "fontes": resultado.get("fontes") or [],
             "alerta_de_seguranca": bool(seguranca),
         }
+
+    # ------------------------------------------------------------------ busca na legislação (RAG)
+    @app.post("/api/v1/legislacao/consultar")
+    def consultar_legislacao(
+        dados: ConsultaLegislacao,
+        request: Request,
+        usuario: Principal = Depends(exigir(Permission.PROCESS_PAYROLL)),
+    ):
+        """Os trechos de lei que respondem à pergunta, com a citação e o link (sem IA: busca híbrida e reclassificação)."""
+        if request.app.state.legislacao is None:
+            raise HTTPException(status_code=503, detail="A busca na legislação não está instalada neste servidor "
+                                                        "(python -m agente_v2.cli indexar-legislacao).")
+        if not request.app.state.limite_chat.permitir(usuario.user_id):
+            raise HTTPException(status_code=429, detail="Muitas consultas. Aguarde um momento.")
+        ferramentas = Ferramentas(usuario.tenant_id, legislacao=request.app.state.legislacao)
+        try:
+            bruto = ferramentas.consultar_legislacao(dados.model_dump())
+        except ErroDeFerramenta as exc:  # pedido que a busca não aceita (uma fonte que não existe, por exemplo)
+            raise HTTPException(status_code=422, detail=str(exc))
+        except Exception as exc:  # noqa: BLE001 - índice ou modelo com problema: falha do servidor, não do pedido
+            logger.error("Busca na legislação falhou: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="A busca na legislação está indisponível no momento. Tente de novo em instantes.")
+        resultado, motivos = blindar(bruto)
+        if motivos:  # a triagem também vale aqui: trecho com instrução escondida não sai da API
+            INJECOES.labels("ferramenta").inc()
+            resultado["aviso_do_sistema"] = AVISO_FERRAMENTA
+            _auditar(request, "security_alert", usuario, "Trecho de lei suspeito na consulta", sucesso=False, obrigatoria=False,
+                     eventos=[{"origem": "ferramenta:consultar_legislacao", "motivos": motivos}])
+        _auditar(request, "read", usuario, "Consulta à legislação", tamanho=len(dados.pergunta))
+        return resultado
 
     @app.get("/api/chat/{session_id}")
     def historico(session_id: str, request: Request, usuario: Principal = Depends(exigir(Permission.PROCESS_PAYROLL))):

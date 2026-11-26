@@ -207,6 +207,9 @@ input:focus, textarea:focus { border-color: var(--verde); outline: none; box-sha
 .texto-rico strong { font-weight: 700; color: var(--verde-escuro); }
 .consultas { margin-top: .7rem; padding-top: .45rem; border-top: 1px dotted var(--pauta-forte); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-suave); }
 .consultas b { color: var(--verde); font-weight: 600; }
+.fontes { margin-top: .45rem; font-size: .8rem; line-height: 1.55; color: var(--tinta-suave); }
+.fontes a { color: var(--verde); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.fontes a.citada { font-weight: 600; }
 .boas-vindas h2 { font-size: 1.25rem; margin-bottom: .35rem; }
 .boas-vindas .lista-feitos { margin: .55rem 0 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
 .boas-vindas .lista-feitos li { padding-left: 1.1rem; position: relative; }

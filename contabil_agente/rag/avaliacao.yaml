@@ -1,0 +1,247 @@
+# Conjunto de CALIBRAÇÃO da busca na legislação: perguntas como chegam no escritório, com o artigo que responde.
+# Os limiares de relevância, o RECLASSIFICAR e o modo padrão foram escolhidos olhando estas perguntas, então os números
+# delas são otimistas por construção. O conjunto que mede de verdade é o separado (avaliacao_separada.yaml).
+#
+# esperado: os artigos que respondem ("fonte:artigo", com a fonte do corpus/fontes.yaml); basta um deles aparecer.
+# evidencia: um pedaço do texto do artigo esperado que responde à pergunta. O teste confere que ele está no corpus: se a
+#   lei mudar ou o artigo sair do corpus, o gabarito é revisto, nunca fica errado em silêncio.
+# Perguntas sem "esperado" estão fora do corpus (a busca deveria dizer que não achou): medem a abstenção.
+
+perguntas:
+  - pergunta: Quantos dias de férias o empregado tem depois de um ano de trabalho?
+    esperado: [clt:130]
+    evidencia: 30 (trinta) dias corridos
+  - pergunta: Se a empresa der as férias depois do prazo, tem que pagar em dobro?
+    esperado: [clt:137]
+    evidencia: pagará em dobro a respectiva remuneração
+  - pergunta: O funcionário pode vender 10 dias das férias?
+    esperado: [clt:143]
+    evidencia: abono pecuniário
+  - pergunta: Dá para dividir as férias em mais de um período?
+    esperado: [clt:134]
+    evidencia: em até três períodos
+  - pergunta: Com quantos dias de antecedência a empresa paga as férias?
+    esperado: [clt:145]
+    evidencia: até 2 (dois) dias antes do início
+  - pergunta: Qual o prazo para pagar as verbas da rescisão?
+    esperado: [clt:477]
+    evidencia: até dez dias contados a partir do término do contrato
+  - pergunta: Qual a multa se a empresa atrasar o pagamento da rescisão?
+    esperado: [clt:477]
+    evidencia: multa a favor do empregado
+  - pergunta: Quantos dias de aviso prévio tem quem trabalhou 5 anos na mesma empresa?
+    esperado: [lei-12506-2011:1]
+    evidencia: 3 (três) dias por ano de serviço
+  - pergunta: No aviso prévio trabalhado o empregado pode sair duas horas mais cedo?
+    esperado: [clt:488]
+    evidencia: reduzido de 2 (duas) horas diárias
+  - pergunta: Quais faltas graves permitem demitir por justa causa?
+    esperado: [clt:482]
+    evidencia: Constituem justa causa
+  - pergunta: Como funciona a demissão em comum acordo entre funcionário e empresa?
+    esperado: [clt:484-A]
+    evidencia: acordo entre empregado e empregador
+  - pergunta: Qual o percentual do depósito mensal do FGTS?
+    esperado: [lei-8036-1990:15]
+    evidencia: 8% (oito por cento) da remuneração
+  - pergunta: Quanto é a multa do FGTS quando a empresa demite sem justa causa?
+    esperado: [lei-8036-1990:18]
+    evidencia: quarenta por cento do montante de todos os depósitos
+  - pergunta: Em que situações o trabalhador pode sacar o FGTS?
+    esperado: [lei-8036-1990:20]
+    evidencia: poderá ser movimentada nas seguintes situações
+  - pergunta: Até que dia a empresa tem que pagar o décimo terceiro?
+    esperado: [lei-4749-1965:1]
+    evidencia: até o dia 20 de dezembro
+  - pergunta: Quando a empresa paga a primeira parcela do 13º salário?
+    esperado: [lei-4749-1965:2]
+    evidencia: Entre os meses de fevereiro e novembro
+  - pergunta: Como fica o 13º de quem trabalhou só alguns meses no ano?
+    esperado: [lei-4090-1962:1]
+    evidencia: 1/12 avos da remuneração
+  - pergunta: Qual o adicional mínimo da hora extra?
+    esperado: [clt:59]
+    evidencia: 50% (cinquenta por cento) superior
+  - pergunta: Qual a jornada máxima de trabalho por dia?
+    esperado: [clt:58]
+    evidencia: 8 (oito) horas diárias
+  - pergunta: Quanto tempo de intervalo para o almoço o empregado precisa ter?
+    esperado: [clt:71]
+    evidencia: intervalo para repouso ou alimentação
+  - pergunta: Qual o adicional de quem trabalha à noite?
+    esperado: [clt:73]
+    evidencia: acréscimo de 20 % (vinte por cento)
+  - pergunta: Quanto a empresa paga de INSS patronal sobre a folha de salários?
+    esperado: [lei-8212-1991:22]
+    evidencia: vinte por cento sobre o total das remunerações
+  - pergunta: O que entra no salário de contribuição do empregado?
+    esperado: [lei-8212-1991:28]
+    evidencia: Entende-se por salário-de-contribuição
+  - pergunta: Até que dia a empresa recolhe o INSS descontado dos empregados?
+    esperado: [lei-8212-1991:30]
+    evidencia: até o dia 20 (vinte) do mês subsequente
+  - pergunta: Qual a multa por pagar um tributo federal atrasado?
+    esperado: [lei-9430-1996:61]
+    evidencia: trinta e três centésimos por cento, por dia de atraso
+  - pergunta: De quanto é a multa quando a Receita lança o imposto de ofício?
+    esperado: [lei-9430-1996:44]
+    evidencia: 75% (setenta e cinco por cento)
+  - pergunta: Quanto se deduz por dependente no imposto de renda retido na fonte?
+    esperado: [lei-9250-1995:4]
+    evidencia: a quantia, por dependente
+  - pergunta: Quem ganha até 5 mil reais por mês tem redução do imposto de renda?
+    esperado: [lei-9250-1995:3-A]
+    evidencia: R$ 5.000,00
+  - pergunta: Qual o faturamento máximo para ser MEI?
+    esperado: [lc-123-2006:18-A]
+    evidencia: R$ 81.000,00
+  - pergunta: Em quais casos a empresa pode tratar dados pessoais dos funcionários?
+    esperado: [lgpd:7]
+    evidencia: somente poderá ser realizado nas seguintes hipóteses
+  - pergunta: Quais direitos o titular tem sobre os próprios dados pessoais?
+    esperado: [lgpd:18]
+    evidencia: O titular dos dados pessoais tem direito a obter do controlador
+  - pergunta: Quem tem doença grave é isento de imposto de renda na aposentadoria?
+    esperado: [lei-7713-1988:6]
+    evidencia: moléstia profissional, tuberculose ativa
+  - pergunta: Qual a tabela progressiva mensal do imposto de renda?
+    esperado: [lei-11482-2007:1]
+    evidencia: tabelas progressivas mensais
+  - pergunta: Por quanto tempo pode durar o contrato de experiência?
+    esperado: [clt:445]
+    evidencia: não poderá exceder de 90 (noventa) dias
+  - pergunta: Até que dia do mês o salário tem que ser pago?
+    esperado: [clt:459]
+    evidencia: quinto dia útil
+  - pergunta: Quais descontos a empresa pode fazer no salário?
+    esperado: [clt:462]
+    evidencia: vedado efetuar qualquer desconto nos salários
+  - pergunta: Quanto tempo dura a licença-maternidade?
+    esperado: [clt:392]
+    evidencia: licença-maternidade de 120 (cento e vinte) dias
+  - pergunta: A funcionária que descobre a gravidez durante o aviso prévio tem estabilidade?
+    esperado: [clt:391-A]
+    evidencia: estabilidade provisória
+  - pergunta: O que é contrato de trabalho em regime de tempo parcial?
+    esperado: [clt:58-A]
+    evidencia: regime de tempo parcial
+  - pergunta: Como funciona o banco de horas?
+    esperado: [clt:59]
+    evidencia: banco de horas
+  - pergunta: O que a CLT considera teletrabalho?
+    esperado: [clt:75-B]
+    evidencia: Considera-se teletrabalho
+  - pergunta: Gorjeta entra na remuneração do empregado?
+    esperado: [clt:457]
+    evidencia: as gorjetas que receber
+  - pergunta: Funcionários na mesma função precisam ganhar o mesmo salário?
+    esperado: [clt:461]
+    evidencia: Sendo idêntica a função
+  - pergunta: Qual o prazo para registrar o empregado na carteira de trabalho?
+    esperado: [clt:29]
+    evidencia: 5 (cinco) dias úteis para anotar na CTPS
+
+  # acrescentadas em 26/11/2026: escritas como conjunto separado, mas a busca rodou nelas antes de a latência e a
+  # conferência de citação mudarem o sistema; por isso passaram para a calibração
+  - pergunta: Quantos dias o funcionário pode faltar sem desconto quando morre alguém da família?
+    esperado: [clt:473]
+    evidencia: em caso de falecimento do cônjuge, ascendente, descendente, irmão
+  - pergunta: Quantas horas de descanso o empregado precisa ter entre o fim do expediente e o começo do próximo?
+    esperado: [clt:66]
+    evidencia: período mínimo de 11 (onze) horas consecutivas para descanso
+  - pergunta: O funcionário tem direito a uma folga por semana? Precisa ser no domingo?
+    esperado: [clt:67]
+    evidencia: descanso semanal de 24 (vinte e quatro) horas consecutivas
+  - pergunta: Quanto recebe a mais quem trabalha exposto a agente insalubre?
+    esperado: [clt:192]
+    evidencia: adicional respectivamente de 40% (quarenta por cento), 20% (vinte por cento) e 10% (dez por cento)
+  - pergunta: Vigilante tem direito a adicional de periculosidade? De quanto?
+    esperado: [clt:193]
+    evidencia: adicional de 30% (trinta por cento) sobre o salário
+  - pergunta: A empresa pode mandar o funcionário trabalhar em outra cidade sem ele concordar?
+    esperado: [clt:469]
+    evidencia: vedado transferir o empregado, sem a sua anuência
+  - pergunta: Quem pede demissão e não cumpre o aviso prévio pode ter o valor descontado?
+    esperado: [clt:487]
+    evidencia: A falta de aviso prévio por parte do empregado dá ao empregador o direito de descontar os salários correspondentes
+  - pergunta: Se a empresa atrasa o salário, o funcionário pode pedir a rescisão indireta?
+    esperado: [clt:483]
+    evidencia: não cumprir o empregador as obrigações do contrato
+  - pergunta: Quem ficou mais de seis meses afastado recebendo auxílio do INSS perde as férias?
+    esperado: [clt:133]
+    evidencia: auxílio-doença por mais de 6 (seis) meses
+  - pergunta: A empresa pode dar férias coletivas só para um setor?
+    esperado: [clt:139]
+    evidencia: determinados estabelecimentos ou setores da empresa
+  - pergunta: A funcionária que voltou da licença-maternidade tem pausa para amamentar durante o expediente?
+    esperado: [clt:396]
+    evidencia: 2 (dois) descansos especiais de meia hora cada um
+  - pergunta: Até quanto tempo depois de sair da empresa o ex-funcionário pode entrar com ação trabalhista?
+    esperado: [clt:11]
+    evidencia: até o limite de dois anos após a extinção do contrato de trabalho
+  - pergunta: Um aprendiz de 17 anos pode trabalhar no turno da noite?
+    esperado: [clt:404]
+    evidencia: Ao menor de 18 (dezoito) anos é vedado o trabalho noturno
+  - pergunta: O contrato de experiência pode ser prorrogado mais de uma vez?
+    esperado: [clt:451]
+    evidencia: prorrogado mais de uma vez passará a vigorar sem determinação de prazo
+  - pergunta: Qual a multa se a empresa depositar o FGTS com atraso?
+    esperado: [lei-8036-1990:22]
+    evidencia: 5% (cinco por cento) no mês de vencimento da obrigação
+  - pergunta: Quanto o autônomo paga de INSS por conta própria?
+    esperado: [lei-8212-1991:21]
+    evidencia: contribuinte individual e facultativo será de vinte por cento
+  - pergunta: Quanto o patrão paga de INSS sobre o salário da empregada doméstica?
+    esperado: [lei-8212-1991:24]
+    evidencia: contribuição do empregador doméstico incidente sobre o salário de contribuição do empregado doméstico
+  - pergunta: A mensalidade da escola dos filhos pode ser deduzida no imposto de renda?
+    esperado: [lei-9250-1995:8]
+    evidencia: despesas com instrução do contribuinte e de seus dependentes
+  - pergunta: A empresa é obrigada a reter imposto de renda do salário dos funcionários?
+    esperado: [lei-7713-1988:7]
+    evidencia: os rendimentos do trabalho assalariado
+  - pergunta: Como se calcula a base do IRPJ no lucro presumido?
+    esperado: [lei-9430-1996:25]
+    evidencia: O lucro presumido será o montante determinado pela soma das seguintes parcelas
+  - pergunta: O IRPJ apurado no trimestre pode ser pago em parcelas?
+    esperado: [lei-9430-1996:5]
+    evidencia: poderá ser pago em até três quotas mensais, iguais e sucessivas
+  - pergunta: Até quanto uma empresa de pequeno porte pode faturar por ano?
+    esperado: [lc-123-2006:3]
+    evidencia: igual ou inferior a R$ 4.800.000,00
+  - pergunta: O MEI pode ter um funcionário registrado?
+    esperado: [lc-123-2006:18-C]
+    evidencia: possua um único empregado que receba exclusivamente um salário mínimo
+  - pergunta: Quais impostos são pagos juntos na guia única do Simples Nacional?
+    esperado: [lc-123-2006:13]
+    evidencia: recolhimento mensal, mediante documento único de arrecadação, dos seguintes impostos e contribuições
+  - pergunta: Qual o valor máximo da multa por descumprir a LGPD?
+    esperado: [lgpd:52]
+    evidencia: limitada, no total, a R$ 50.000.000,00
+  - pergunta: A empresa precisa nomear um encarregado de proteção de dados?
+    esperado: [lgpd:41]
+    evidencia: O controlador deverá indicar encarregado pelo tratamento de dados pessoais
+  - pergunta: Atestado médico do funcionário é dado pessoal sensível?
+    esperado: [lgpd:5]
+    evidencia: dado referente à saúde ou à vida sexual
+  - pergunta: Quem é demitido sem justa causa recebe o 13º proporcional?
+    esperado: [lei-4090-1962:3]
+    evidencia: Ocorrendo rescisão, sem justa causa, do contrato de trabalho, o empregado receberá a gratificação devida
+
+  # fora do corpus: nenhuma destas leis está na base
+  - pergunta: Qual a alíquota do ICMS em São Paulo?
+  - pergunta: Como declarar criptomoedas no imposto de renda?
+  - pergunta: Qual o prazo de prescrição de um cheque?
+  - pergunta: Quantos anos de contribuição precisa para se aposentar por idade?
+  - pergunta: Como emitir nota fiscal de serviço na prefeitura?
+  - pergunta: Qual é a capital da Austrália?
+  - pergunta: Qual o valor do salário-família em 2026?
+  - pergunta: Como funciona a cobrança do IBS e da CBS na reforma tributária?
+
+  # fora do corpus, acrescentadas em 26/11/2026 (mesma origem das de cima)
+  - pergunta: Quanto a empresa pode descontar de vale-transporte do salário do funcionário?
+  - pergunta: Quantas parcelas de seguro-desemprego o trabalhador demitido recebe?
+  - pergunta: Qual o valor do auxílio-doença que o INSS paga?
+  - pergunta: Qual o prazo para entregar a DCTFWeb?
+  - pergunta: Qual a alíquota do IOF em empréstimo para empresa?
+  - pergunta: Qual o piso salarial dos comerciários em São Paulo?

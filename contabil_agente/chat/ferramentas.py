@@ -19,18 +19,12 @@ from typing import Any, Callable, Dict, List, Optional
 
 from contabil_agente.calc import servico
 from contabil_agente.calc.tables import tabela_inss, tabela_irrf
-from contabil_agente.documentos.validadores import so_digitos, validar_chave_acesso, validar_cnpj, validar_cpf, validar_pis
+from contabil_agente.documentos.validadores import PADROES_DE_IDENTIFICADORES as _PADROES, so_digitos
 from contabil_agente.lgpd.anonimizacao import PIIAnonymizer
 
 logger = logging.getLogger(__name__)
 
-# do mais longo para o mais curto: uma chave de acesso contém um CNPJ, que não pode ser trocado antes
-_PADROES = (
-    ("CHAVE", re.compile(r"(?<!\d)(?:\d{4}[ .]?){10}\d{4}(?!\d)"), validar_chave_acesso),
-    ("CNPJ", re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)"), validar_cnpj),
-    ("CPF", re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)"), validar_cpf),
-    ("PIS", re.compile(r"(?<!\d)\d{3}\.?\d{5}\.?\d{2}-?\d(?!\d)"), validar_pis),
-)
+
 class ErroDeFerramenta(ValueError):
     """Argumento que a ferramenta não aceita: volta ao LLM como ``status: erro`` com a mensagem."""
 
@@ -110,11 +104,25 @@ def _tabela(tributo: str, competencia: Optional[str], hoje: Optional[date]) -> D
     raise ErroDeFerramenta("Tributo: inss ou irrf.")
 
 
-class Ferramentas:
-    """As ferramentas de uma empresa (tenant). Cada chamada devolve um dicionário com ``status``."""
+COMO_CITAR = (
+    "Responda só com o que estes trechos dizem e cite cada trecho que usar pela 'citacao', entre parênteses, por exemplo "
+    "(CLT, art. 130). Não cite artigo que não esteja aqui. Valor em reais continua sendo da ferramenta calcular."
+)
+NADA_RELEVANTE = (
+    "Nenhum trecho da legislação consultada responde a esta pergunta. Diga que não encontrou na base de legislação do "
+    "sistema e não cite artigo."
+)
 
-    def __init__(self, tenant: str, historico: Any = None, lgpd: Any = None, hoje: Optional[date] = None):
-        self.tenant, self._historico, self._hoje = tenant, historico, hoje
+
+class Ferramentas:
+    """As ferramentas de uma empresa (tenant). Cada chamada devolve um dicionário com ``status``.
+
+    ``legislacao``: a busca na legislação (``contabil_agente.rag``). Sem ela (índice não construído), a ferramenta
+    ``consultar_legislacao`` não é oferecida ao modelo.
+    """
+
+    def __init__(self, tenant: str, historico: Any = None, lgpd: Any = None, hoje: Optional[date] = None, legislacao: Any = None):
+        self.tenant, self._historico, self._hoje, self._legislacao = tenant, historico, hoje, legislacao
         # importado aqui: os agentes usam a LGPD, que usa o chat (importar no topo do módulo fecharia um ciclo)
         from contabil_agente.agentes import ComplianceAgent, ReconciliationAgent, TaxAgent, ValidationAgent
 
@@ -129,6 +137,8 @@ class Ferramentas:
             "conciliar_fechamento": lambda a: self._conc.executar("fechamento", a),
             "verificar_conformidade": lambda a: self._conf.executar("verificar", {"dados": a.get("dados", {})}),
         }
+        if legislacao is not None:
+            self._funcoes["consultar_legislacao"] = self.consultar_legislacao
 
     # ------------------------------------------------------------------ esquemas (formato de ferramentas da API da Groq/OpenAI)
     @property
@@ -137,7 +147,21 @@ class Ferramentas:
             return {"type": "function", "function": {"name": nome, "description": descricao,
                                                      "parameters": {"type": "object", "properties": propriedades, "required": obrigatorios}}}
 
-        return [
+        legislacao = []
+        if self._legislacao is not None:
+            leis = ", ".join(f"{f['id']} ({f['sigla']})" for f in self._legislacao.fontes.values())
+            legislacao.append(f(
+                "consultar_legislacao",
+                "Busca no texto oficial das leis (planalto.gov.br, só o que está em vigor) e devolve os trechos que respondem, cada "
+                "um com a citação exata (lei, artigo, parágrafo) e o link. Use SEMPRE, antes de responder, quando a pergunta for "
+                "sobre o que a lei diz: prazo, quantidade de dias, percentual, direito, obrigação, hipótese, multa, regra de "
+                "férias, rescisão, aviso prévio, 13º, jornada, FGTS, INSS, IRRF, tributo federal em atraso, MEI e Simples, LGPD. "
+                f"Nunca responda regra de memória. Leis na base: {leis}. Não calcula valores: para isso use calcular.",
+                {"pergunta": {"type": "string", "description": "a dúvida, em português, com as palavras da pessoa"},
+                 "fonte": {"type": "string", "enum": list(self._legislacao.fontes), "description": "opcional: só uma lei"},
+                 "quantidade": {"type": "integer", "minimum": 1, "maximum": 8, "description": "trechos (padrão 5)"}},
+                ["pergunta"]))
+        return legislacao + [
             f("calcular",
               "Faz um cálculo trabalhista ou tributário com o motor do sistema (aritmética decimal, tabelas oficiais). Use SEMPRE que a "
               "resposta envolver valor em reais. Campos por tipo: rescisao (salario, tipo_rescisao: sem justa causa|justa causa|pedido de "
@@ -219,6 +243,36 @@ class Ferramentas:
         if tipo:
             docs = [d for d in docs if d.get("tipo") == tipo][: int(a.get("limite") or 10)]
         return {"status": "ok", "documentos": docs, "total": len(docs)}
+
+    def consultar_legislacao(self, a: Dict[str, Any]) -> Dict[str, Any]:
+        """Os trechos de lei que respondem à pergunta. Pedido que a busca não aceita levanta ``ErroDeFerramenta``; falha do
+        índice ou do modelo sobe como está, para quem chama separar as duas (o chat devolve ``status: erro`` ao modelo pelo
+        ``executar``; a API responde 422 a um e 503 ao outro)."""
+        from contabil_agente.rag.busca import ErroDeBusca  # importado aqui: o chat funciona sem as bibliotecas da busca
+
+        pergunta = str(a.get("pergunta") or "").strip()
+        if not pergunta:
+            raise ErroDeFerramenta("Informe a pergunta.")
+        try:
+            quantidade = int(a.get("quantidade") or 5)
+        except (TypeError, ValueError):
+            raise ErroDeFerramenta("quantidade precisa ser um número de 1 a 8.")
+        try:
+            busca = self._legislacao.buscar(pergunta, k=max(1, min(quantidade, 8)), fonte=a.get("fonte") or None)
+        except ErroDeBusca as exc:
+            raise ErroDeFerramenta(str(exc))
+        relevantes = [r for r in busca.resultados if r.relevante]
+        if not relevantes:  # "pergunta_buscada": o que a busca recebeu, já com CPF e CNPJ mascarados
+            return {"status": "ok", "pergunta_buscada": busca.pergunta, "trechos": [], "observacao": NADA_RELEVANTE}
+        return {
+            "status": "ok",
+            "pergunta_buscada": busca.pergunta,
+            "trechos": [{"citacao": r.trecho.citacao, "texto": r.trecho.texto, "link": r.trecho.url,
+                         "lei": self._legislacao.fontes.get(r.trecho.fonte, {}).get("nome", r.trecho.sigla)} for r in relevantes],
+            "como_citar": COMO_CITAR,
+            "base": "Texto compilado do planalto.gov.br, consultado em " + ", ".join(sorted({
+                f"{f['consultado_em']}" for f in self._legislacao.fontes.values()})),
+        }
 
     @staticmethod
     def resumo_json(valor: Any, limite: int = 12000) -> str:

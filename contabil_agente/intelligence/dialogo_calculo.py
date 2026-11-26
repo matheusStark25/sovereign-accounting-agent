@@ -170,7 +170,7 @@ class DialogoCalculo:
             if v is not None and v > 0 and re.fullmatch(r"[\sr$\d.,kmil]+", norm):
                 dados[pergunta] = _guardavel(v)
         elif pergunta == "selic_acumulada" and "selic_acumulada" not in dados:
-            m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*%?\s*", mensagem or "")
+            m = re.fullmatch(r"\s*+(\d++(?:[.,]\d++)?)\s*+%?\s*+", mensagem or "")  # possessivo: sem retrocesso nos espaços
             if m:
                 dados["selic_acumulada"] = _guardavel(ex.parse_valor_br(m.group(1)))
         if pergunta == "salario" and "salario" not in dados:

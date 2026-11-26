@@ -16,6 +16,11 @@
     python -m agente_v2.cli observar-pasta --usuario maria            # o PDF baixado no navegador normal entra sozinho
     python -m agente_v2.cli baixar-xml-nfe --pfx empresa.pfx --uf SP --chave <chave> --usuario maria   # XML pelo web service oficial
     python -m agente_v2.cli servidor-mcp                             # as ferramentas para Claude Desktop, Cursor e outros clientes MCP
+    python -m agente_v2.cli baixar-modelos                           # modelos da busca na legislação (fixados por SHA-256)
+    python -m agente_v2.cli atualizar-legislacao                     # baixa as leis do planalto.gov.br e regrava o corpus
+    python -m agente_v2.cli indexar-legislacao                       # constrói o índice (BM25 + vetores) a partir do corpus
+    python -m agente_v2.cli avaliar-legislacao                       # recall@k, MRR e latência de cada modo da busca
+    python -m agente_v2.cli consultar-legislacao "prazo para pagar a rescisão"
 """
 
 from __future__ import annotations
@@ -328,6 +333,118 @@ def servidor_mcp(args: argparse.Namespace) -> int:
     return servir()
 
 
+def _log_da_legislacao() -> None:
+    import logging
+
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # as URLs assinadas do CDN dos modelos não precisam ir para o log
+
+
+def baixar_modelos(args: argparse.Namespace) -> int:
+    """Baixa (se faltar) e confere pelo SHA-256 os dois modelos da busca na legislação."""
+    from contabil_agente.rag.modelos import MODELOS, ErroDeModelo, garantir, pasta_de_modelos
+
+    _log_da_legislacao()
+    try:
+        for modelo in MODELOS:
+            onnx, tokenizador = garantir(modelo, pasta_de_modelos())
+            print(json.dumps({"modelo": modelo.repositorio, "revisao": modelo.revisao, "onnx": str(onnx), "conferido": "sha256"}, ensure_ascii=False))
+    except ErroDeModelo as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+def atualizar_legislacao(args: argparse.Namespace) -> int:
+    """Baixa de novo as páginas do planalto.gov.br e regrava o corpus (``contabil_agente/rag/corpus``)."""
+    import httpx
+
+    from contabil_agente.rag.corpus import ErroDeCorpus, atualizar_corpus
+
+    _log_da_legislacao()
+    try:
+        for a in atualizar_corpus(forcar=args.forcar):
+            print(json.dumps(a.__dict__, ensure_ascii=False))
+    except (ErroDeCorpus, httpx.HTTPError) as exc:
+        print(f"Nada foi gravado: {exc}", file=sys.stderr)
+        return 1
+    print("Reconstrua o índice: python -m agente_v2.cli indexar-legislacao", file=sys.stderr)
+    return 0
+
+
+def indexar_legislacao(args: argparse.Namespace) -> int:
+    """Constrói o índice da legislação a partir do corpus versionado (baixa os modelos se faltarem)."""
+    from contabil_agente.rag.busca import caminho_do_indice
+    from contabil_agente.rag.corpus import ErroDeCorpus
+    from contabil_agente.rag.indexacao import indexar
+    from contabil_agente.rag.indice import ErroDeIndice
+    from contabil_agente.rag.modelos import ErroDeModelo, pasta_de_modelos
+
+    _log_da_legislacao()
+    destino = Path(args.saida) if args.saida else caminho_do_indice()
+    try:
+        meta = indexar(destino, raiz_dos_modelos=pasta_de_modelos())
+    except (ErroDeCorpus, ErroDeIndice, ErroDeModelo) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(json.dumps({"indice": str(destino), "indice_id": meta["indice_id"], "trechos": meta["trechos"],
+                      "quarentena": len(meta["quarentena"]), "identificadores_mascarados": meta["identificadores_mascarados"]}, ensure_ascii=False))
+    return 0
+
+
+def avaliar_legislacao(args: argparse.Namespace) -> int:
+    """Roda os conjuntos de avaliação (calibração e separado) e mostra a tabela de cada um (e as falhas, com --detalhes)."""
+    from contabil_agente.rag.avaliacao import CONJUNTOS, TITULOS, avaliar, carregar_perguntas, limiar_sugerido, resumo, tabela_markdown
+    from contabil_agente.rag.busca import MODO_PADRAO, MODOS, BaseLegislacao
+    from contabil_agente.rag.indice import ErroDeIndice
+    from contabil_agente.rag.modelos import ErroDeModelo
+
+    _log_da_legislacao()
+    try:
+        base = BaseLegislacao.do_ambiente()
+    except (ErroDeIndice, ErroDeModelo) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if base is None:
+        print("Sem índice. Rode: python -m agente_v2.cli indexar-legislacao", file=sys.stderr)
+        return 1
+    for conjunto in (CONJUNTOS if args.conjunto == "ambos" else [args.conjunto]):
+        resultados = avaliar(base, carregar_perguntas(CONJUNTOS[conjunto]), args.modo or MODOS, max(1, args.repeticoes))
+        print(f"## {TITULOS[conjunto]}\n\n{tabela_markdown(resultados)}\n")
+        if args.detalhes:
+            for modo, r in resultados.items():
+                for falha in r.falhas:
+                    print(json.dumps({"conjunto": conjunto, "modo": modo, **falha}, ensure_ascii=False))
+            com = resultados.get(MODO_PADRAO)
+            if com is not None:
+                print(json.dumps({"conjunto": conjunto, "limiar_sugerido": limiar_sugerido(com), **resumo(resultados)}, ensure_ascii=False))
+    return 0
+
+
+def consultar_legislacao(args: argparse.Namespace) -> int:
+    """Os trechos de lei que respondem à pergunta, com a citação e o link (sem IA)."""
+    from contabil_agente.rag.busca import BaseLegislacao, ErroDeBusca
+    from contabil_agente.rag.indice import ErroDeIndice
+    from contabil_agente.rag.modelos import ErroDeModelo
+
+    try:
+        base = BaseLegislacao.do_ambiente()
+        if base is None:
+            print("Sem índice. Rode: python -m agente_v2.cli indexar-legislacao", file=sys.stderr)
+            return 1
+        busca = base.buscar(args.pergunta, k=args.quantidade, fonte=args.fonte)
+    except (ErroDeIndice, ErroDeModelo, ErroDeBusca) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    relevantes = [r for r in busca.resultados if r.relevante]
+    if not relevantes:
+        print("Nenhum trecho da legislação consultada responde a esta pergunta.")
+    for r in relevantes:
+        print(f"{r.trecho.citacao}  ({r.trecho.url})\n{r.trecho.texto}\n")
+    print(f"[{busca.modo}, {busca.tempos['total'] * 1000:.0f} ms]", file=sys.stderr)
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="agente_v2.cli")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -397,6 +514,28 @@ def main(argv=None) -> int:
     o.set_defaults(func=observar_pasta)
     mc = sub.add_parser("servidor-mcp", help="servidor MCP (stdio) com as ferramentas de cálculo e validação, para assistentes de IA compatíveis")
     mc.set_defaults(func=servidor_mcp)
+    bm = sub.add_parser("baixar-modelos", help="baixa e confere (SHA-256) os modelos da busca na legislação, em RAG_MODELOS_DIR")
+    bm.set_defaults(func=baixar_modelos)
+    al = sub.add_parser("atualizar-legislacao", help="baixa as leis do planalto.gov.br e regrava o corpus versionado")
+    al.add_argument("--forcar", action="store_true", help="grava mesmo se uma lei perder mais de 10%% dos artigos")
+    al.set_defaults(func=atualizar_legislacao)
+    il = sub.add_parser("indexar-legislacao", help="constrói o índice da legislação (BM25 + vetores) a partir do corpus")
+    il.add_argument("--saida", help="arquivo do índice (padrão: RAG_INDICE ou DATA_DIR/rag/legislacao.sqlite)")
+    il.set_defaults(func=indexar_legislacao)
+    av = sub.add_parser("avaliar-legislacao", help="recall@k, MRR e latência da busca com as perguntas de avaliação")
+    av.add_argument("--modo", action="append", choices=("bm25", "vetor", "hibrido", "vetor+reclassificacao", "hibrido+reclassificacao"),
+                    help="repita para vários")
+    av.add_argument("--conjunto", choices=("calibracao", "separado", "ambos"), default="ambos",
+                    help="calibracao: onde os parâmetros foram escolhidos; separado: nunca usado para ajustar (padrão: os dois)")
+    av.add_argument("--repeticoes", type=int, default=3,
+                    help="voltas por modo; a latência (p50, p95) sai de todas as medidas, a qualidade da primeira (padrão: 3)")
+    av.add_argument("--detalhes", action="store_true", help="mostra as perguntas que falharam e a separação das notas")
+    av.set_defaults(func=avaliar_legislacao)
+    cl = sub.add_parser("consultar-legislacao", help="mostra os trechos de lei que respondem a uma pergunta, com a citação")
+    cl.add_argument("pergunta")
+    cl.add_argument("--fonte", help="só uma lei (id do corpus/fontes.yaml, como clt ou lgpd)")
+    cl.add_argument("--quantidade", type=int, default=5)
+    cl.set_defaults(func=consultar_legislacao)
     args = p.parse_args(argv)
     return args.func(args)
 

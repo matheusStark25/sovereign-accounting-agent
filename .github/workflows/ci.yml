@@ -25,6 +25,12 @@ jobs:
         run: playwright install --with-deps chromium
       - name: Lint (erros reais e imports sem uso)
         run: flake8 agente_v2 contabil_agente --select=E9,F63,F7,F82,F401,F811,F841,F541
+      - name: Modelos e índice de teste da busca na legislação (cache; os modelos são conferidos pelo SHA-256 ao carregar)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/sovereign-accounting-agent
+          key: rag-${{ hashFiles('contabil_agente/rag/**') }}
+          restore-keys: rag-
       - name: Testes
         run: |
           set -o pipefail
@@ -232,6 +238,20 @@ jobs:
             [ "$v" -ge 1 ] && break; sleep 3
           done
           [ "$v" -ge 1 ] || { echo "A métrica agente_calculos_total não chegou ao Prometheus"; exit 1; }
+      - name: A busca na legislação da imagem responde com citação e link, e a métrica chega ao Prometheus
+        run: |
+          set -a; . ./.env; set +a
+          TOKEN=$(curl -fsS -d "username=admin&password=${ADMIN_PASSWORD}" http://127.0.0.1:8000/token | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+          curl -fsS --max-time 120 -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+            -d '{"pergunta":"quantos dias de férias o empregado tem depois de um ano de trabalho?","quantidade":3}' \
+            http://127.0.0.1:8000/api/v1/legislacao/consultar \
+            | python -c "import sys,json; r=json.load(sys.stdin); t=r['trechos']; assert t and t[0]['citacao'] == 'CLT, art. 130' and t[0]['link'].startswith('https://www.planalto.gov.br/'), r; print(t[0]['citacao'], t[0]['link'])"
+          v=0
+          for i in $(seq 1 30); do
+            v=$(curl -fsS --get 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=sum(agente_rag_buscas_total{resultado="ok"})' | python -c "import sys,json; r=json.load(sys.stdin)['data']['result']; print(int(float(r[0]['value'][1])) if r else 0)")
+            [ "$v" -ge 1 ] && break; sleep 3
+          done
+          [ "$v" -ge 1 ] || { echo "A métrica agente_rag_buscas_total não chegou ao Prometheus"; exit 1; }
       - name: O Grafana sobe com o painel e a fonte de dados, fala com o Prometheus e exige login
         run: |
           set -a; . ./.env; set +a

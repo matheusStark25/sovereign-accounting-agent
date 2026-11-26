@@ -15,6 +15,9 @@ As mesmas proteções do chat valem aqui:
   o servidor não devolve identificador pessoal ao modelo;
 - nada fica gravado: cada chamada é independente, sem banco e sem histórico.
 
+``consultar_legislacao`` (busca na legislação, ``contabil_agente.rag``) entra na lista quando o índice existe
+(``RAG_INDICE``); cada trecho volta com a citação exata e o link do planalto.gov.br, e passa pela mesma blindagem.
+
 ``documentos_recentes`` fica de fora: depende do histórico de documentos de uma empresa, que só existe na API com login.
 """
 
@@ -33,11 +36,13 @@ logger = logging.getLogger(__name__)
 
 VERSOES_DO_PROTOCOLO = ("2025-06-18", "2025-03-26", "2024-11-05")  # a primeira é a preferida
 SERVIDOR = {"name": "sovereign-accounting-agent", "title": "Sovereign Accounting Agent", "version": "1.0.0"}
-FERRAMENTAS_EXPOSTAS = ("calcular", "tabela_vigente", "validar_identificadores", "conciliar_fechamento", "verificar_conformidade")
+FERRAMENTAS_EXPOSTAS = ("calcular", "tabela_vigente", "validar_identificadores", "conciliar_fechamento", "verificar_conformidade",
+                         "consultar_legislacao")
 INSTRUCOES = (
     "Ferramentas de Departamento Pessoal e contabilidade do Brasil. Todo valor em reais vem do motor de cálculo do sistema, "
     "com as tabelas oficiais da competência: use os números do resultado, sem refazer a conta. Se faltar dado, o resultado "
-    "diz o que perguntar."
+    "diz o que perguntar. Para o que a lei diz, use consultar_legislacao (quando estiver na lista) e cite cada trecho pela "
+    "citação que vier, com o link."
 )
 
 # códigos de erro do JSON-RPC 2.0
@@ -61,10 +66,15 @@ class ServidorMCP:
     """Atende as mensagens JSON-RPC de um cliente MCP: ``tratar`` recebe uma mensagem e devolve a resposta (ou ``None``)."""
 
     def __init__(self, ferramentas: Optional[Any] = None, hoje: Optional[date] = None):
-        self._ferramentas = ferramentas if ferramentas is not None else Ferramentas("mcp-local", hoje=hoje)
+        if ferramentas is None:
+            from contabil_agente.rag.busca import legislacao_do_ambiente  # a busca só carrega se o servidor subir sem ferramentas prontas
+
+            ferramentas = Ferramentas("mcp-local", hoje=hoje, legislacao=legislacao_do_ambiente())
+        self._ferramentas = ferramentas
         esquemas = {e["function"]["name"]: e["function"] for e in self._ferramentas.esquemas}
         self._lista = [{"name": nome, "description": esquemas[nome]["description"], "inputSchema": esquemas[nome]["parameters"]}
-                       for nome in FERRAMENTAS_EXPOSTAS]
+                       for nome in FERRAMENTAS_EXPOSTAS if nome in esquemas]
+        self._nomes = frozenset(f["name"] for f in self._lista)
         self.versao: Optional[str] = None  # a versão do protocolo combinada no initialize
 
     def tratar(self, mensagem: Any) -> Optional[Dict[str, Any]]:
@@ -99,7 +109,7 @@ class ServidorMCP:
 
     def _chamar(self, ident: Any, params: Dict[str, Any]) -> Dict[str, Any]:
         nome, argumentos = params.get("name"), params.get("arguments")
-        if nome not in FERRAMENTAS_EXPOSTAS:
+        if nome not in self._nomes:
             return _erro(ident, PARAMETROS_INVALIDOS, f"Unknown tool: {nome}")
         if argumentos is None:
             argumentos = {}

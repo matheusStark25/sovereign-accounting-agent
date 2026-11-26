@@ -265,3 +265,24 @@ def test_entrada_do_alertmanager_e_sh_com_quebra_de_linha_unix_e_recusa_webhook_
     texto = bruto.decode("utf-8")
     assert "https://*" in texto and "exit 1" in texto and "exec /bin/alertmanager" in texto
     assert "webhook_configs" not in ler("observabilidade/alertmanager.yml.modelo").replace("# ", "").split("receivers:")[1]  # só entra se a variável existir
+
+
+# ----------------------------------------------------------------------------- busca na legislação (RAG)
+def test_imagem_leva_os_modelos_e_o_indice_da_legislacao_fora_do_volume_de_dados():
+    d = ler("Dockerfile")
+    assert "RAG_INDICE=/opt/rag/legislacao.sqlite" in d and "RAG_MODELOS_DIR=/opt/rag/modelos" in d
+    assert d.index("COPY contabil_agente") < d.index("RUN python -m agente_v2.cli indexar-legislacao") < d.index("USER app")
+    assert "/opt/rag" not in d.split("chown", 1)[1]  # o usuário da aplicação só lê os modelos e o índice
+    assert "contabil_agente/rag" not in ler(".dockerignore")  # o corpus versionado vai para a imagem
+
+
+def test_ci_guarda_os_modelos_em_cache_e_confere_a_busca_dentro_da_imagem():
+    ci = ler(".github/workflows/ci.yml")
+    assert "~/.cache/sovereign-accounting-agent" in ci and "hashFiles('contabil_agente/rag/**')" in ci
+    assert "/api/v1/legislacao/consultar" in ci and "agente_rag_buscas_total" in ci
+
+
+def test_corpus_da_legislacao_versionado_tem_todas_as_fontes_do_manifesto():
+    fontes = yaml.safe_load(ler("contabil_agente/rag/corpus/fontes.yaml"))["fontes"]
+    for fonte in fontes:
+        assert (RAIZ / "contabil_agente" / "rag" / "corpus" / f"{fonte['id']}.json").is_file(), fonte["id"]

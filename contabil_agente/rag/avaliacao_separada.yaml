@@ -1,0 +1,94 @@
+# Conjunto SEPARADO de avaliação da busca na legislação: nunca usado para ajustar nada.
+#
+# Escrito em 26/11/2026 depois de congelada a configuração calibrada com avaliacao.yaml (pares de até 256 tokens no
+# cross-encoder, RECLASSIFICAR 20, LIMIAR_DE_RELEVANCIA -2,0, LIMIAR_DO_TRECHO -3,5, modo padrão híbrido + reclassificação)
+# e fechado antes de a busca rodar em qualquer uma destas perguntas (SHA-256 e hora registrados antes da execução).
+# Nenhum artigo esperado aqui aparece no conjunto de calibração: o conjunto mede se o que foi calibrado lá vale para
+# perguntas e artigos novos. Um conjunto anterior, que rodou antes de a configuração mudar, virou parte da calibração.
+#
+# Mesmo formato de avaliacao.yaml:
+# esperado: os artigos que respondem ("fonte:artigo", com a fonte do corpus/fontes.yaml); basta um deles aparecer.
+# evidencia: um pedaço do texto do artigo esperado que responde à pergunta; o teste confere que ele está no corpus.
+# Perguntas sem "esperado" estão fora do corpus (a busca deveria dizer que não achou): medem a abstenção.
+
+perguntas:
+  - pergunta: Gerente com cargo de confiança tem direito a hora extra?
+    esperado: [clt:62]
+    evidencia: os gerentes, assim considerados os exercentes de cargos de gestão
+  - pergunta: A partir de quantos funcionários a empresa é obrigada a ter controle de ponto?
+    esperado: [clt:74]
+    evidencia: Para os estabelecimentos com mais de 20 (vinte) trabalhadores será obrigatória a anotação da hora de entrada e de saída
+  - pergunta: A empresa precisa avisar as férias por escrito? Com quanto tempo antes?
+    esperado: [clt:135]
+    evidencia: com antecedência de, no mínimo, 30 (trinta) dias
+  - pergunta: Quem escolhe quando o funcionário tira férias, ele ou a empresa?
+    esperado: [clt:136]
+    evidencia: A época da concessão das férias será a que melhor consulte os interesses do empregador
+  - pergunta: Funcionário que é membro eleito da CIPA pode ser demitido?
+    esperado: [clt:165]
+    evidencia: não poderão sofrer despedida arbitrária
+  - pergunta: O exame médico demissional é obrigatório?
+    esperado: [clt:168]
+    evidencia: Será obrigatório exame médico, por conta do empregador
+  - pergunta: A empresa pode demitir a funcionária porque ela se casou ou engravidou?
+    esperado: [clt:391]
+    evidencia: Não constitui justo motivo para a rescisão do contrato de trabalho da mulher o fato de haver contraído matrimônio
+  - pergunta: Quantas horas por dia o jovem aprendiz pode trabalhar?
+    esperado: [clt:432]
+    evidencia: A duração do trabalho do aprendiz não excederá de seis horas diárias
+  - pergunta: Posso contratar de novo por prazo determinado logo depois que o contrato anterior acabou?
+    esperado: [clt:452]
+    evidencia: dentro de 6 (seis) meses, a outro contrato por prazo determinado
+  - pergunta: A empresa pode mudar as condições do contrato do funcionário sem ele concordar?
+    esperado: [clt:468]
+    evidencia: só é lícita a alteração das respectivas condições por mútuo consentimento
+  - pergunta: A empresa pode suspender o funcionário por mais de um mês?
+    esperado: [clt:474]
+    evidencia: A suspensão do empregado por mais de 30 (trinta) dias consecutivos importa na rescisão injusta do contrato de trabalho
+  - pergunta: Se a empresa encerrar o contrato de experiência antes do fim, quanto tem que pagar ao funcionário?
+    esperado: [clt:479]
+    evidencia: a titulo de indenização, e por metade, a remuneração a que teria direito até o termo do contrato
+  - pergunta: Quanto o saldo do FGTS rende por ano?
+    esperado: [lei-8036-1990:13]
+    evidencia: capitalização juros de (três) por cento ao ano
+  - pergunta: Quais são as alíquotas de INSS do empregado previstas na lei?
+    esperado: [lei-8212-1991:20]
+    evidencia: A contribuição do empregado, inclusive o doméstico, e a do trabalhador avulso é calculada mediante a aplicação da correspondente alíquota
+  - pergunta: A empresa que contrata serviço terceirizado precisa reter INSS da nota fiscal?
+    esperado: [lei-8212-1991:31]
+    evidencia: deverá reter 11% (onze por cento) do valor bruto da nota fiscal ou fatura de prestação de serviços
+  - pergunta: Quem recebe aluguel de outra pessoa física tem que pagar imposto de renda todo mês?
+    esperado: [lei-7713-1988:8]
+    evidencia: a pessoa física que receber de outra pessoa física, ou de fontes situadas no exterior, rendimentos e ganhos de capital que não tenham sido tributados na fonte
+  - pergunta: Até quando a pessoa física tem que entregar a declaração do imposto de renda?
+    esperado: [lei-9250-1995:7]
+    evidencia: até o último dia útil do mês de abril do ano-calendário subseqüente
+  - pergunta: A empresa do lucro real pode pagar o IRPJ por estimativa todo mês?
+    esperado: [lei-9430-1996:2]
+    evidencia: poderá optar pela pagamento do imposto, em cada mês, determinado sobre base de cálculo estimada
+  - pergunta: Empresa com dívida de INSS pode optar pelo Simples Nacional?
+    esperado: [lc-123-2006:17]
+    evidencia: que possua débito com o Instituto Nacional do Seguro Social - INSS
+  - pergunta: A empresa do Simples com filiais paga o DAS por cada filial ou pela matriz?
+    esperado: [lc-123-2006:21]
+    evidencia: o recolhimento dos tributos do Simples Nacional dar-se-á por intermédio da matriz
+  - pergunta: O consentimento do funcionário para usar os dados dele precisa ser por escrito?
+    esperado: [lgpd:8]
+    evidencia: deverá ser fornecido por escrito ou por outro meio que demonstre a manifestação de vontade do titular
+  - pergunta: Depois que o funcionário sai da empresa, ela pode continuar guardando os dados dele?
+    esperado: [lgpd:16]
+    evidencia: autorizada a conservação para as seguintes finalidades
+  - pergunta: Se a empresa tiver um vazamento de dados, precisa avisar a ANPD?
+    esperado: [lgpd:48]
+    evidencia: O controlador deverá comunicar à autoridade nacional e ao titular a ocorrência de incidente de segurança
+  - pergunta: Falta justificada diminui o 13º salário?
+    esperado: [lei-4090-1962:2]
+    evidencia: As faltas legais e justificadas ao serviço não serão deduzidas
+
+  # fora do corpus: a resposta está em leis, normas ou regras que não estão na base
+  - pergunta: Como funciona o Pronampe para pequenas empresas?
+  - pergunta: Qual a alíquota do ITCMD na doação de quotas da empresa?
+  - pergunta: Quando vence o IPVA dos carros da empresa?
+  - pergunta: Qual a alíquota da CPRB na desoneração da folha?
+  - pergunta: Qual o prazo de validade do certificado digital A1?
+  - pergunta: Qual a multa por atraso na entrega da EFD-Reinf?

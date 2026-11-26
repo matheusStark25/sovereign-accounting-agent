@@ -26,6 +26,13 @@ segno>=1.6              # QR code da verificação em duas etapas (puro Python, 
 # --- IA (opcional em tempo de execução: sem chave o sistema roda só com cálculo e regras) ---
 groq>=0.9
 
+# --- Busca na legislação (RAG): índice e BM25 no próprio SQLite, embeddings e reclassificação locais em ONNX (sem PyTorch) ---
+sqlite-vec>=0.1.9       # busca vetorial dentro do SQLite (extensão carregada na conexão, sem servidor)
+onnxruntime>=1.32       # roda na CPU os modelos de embeddings (E5) e de reclassificação (cross-encoder)
+tokenizers>=0.23
+numpy>=2.0
+snowballstemmer>=3.0    # radical das palavras em português para o BM25
+
 # --- Documentos ---
 reportlab>=4.0
 pypdf>=6.21.4           # as versões anteriores têm CVEs de 2026 corrigidas até a 6.21.4

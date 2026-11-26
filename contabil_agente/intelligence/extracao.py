@@ -267,7 +267,8 @@ def extrair_dados(mensagem: str) -> Dict[str, Any]:
     if m:
         dados["dias_ferias"] = int(m.group(1) or m.group(2))
 
-    m = re.search(r"(\d+) ?periodos? (?:de )?ferias vencid", norm) or re.search(r"(\d+) ?ferias vencidas", norm)
+    # (?<!\d) e \d++: sem isso, numa sequência longa de dígitos o \d+ recomeçava em cada posição e a busca ficava quadrática
+    m = re.search(r"(?<!\d)(\d++) ?periodos? (?:de )?ferias vencid", norm) or re.search(r"(?<!\d)(\d++) ?ferias vencidas", norm)
     if m:
         dados["periodos_ferias_vencidas"] = int(m.group(1))
     elif re.search(r"ferias vencidas?", norm) and not re.search(r"(sem|nao tem|nao tinha|nenhuma) ferias vencidas?", norm):
@@ -296,6 +297,13 @@ _PERGUNTA_DE_REGRA = re.compile(
     r"\b(?:prazo|ate quando|quanto tempo|quando (?:devo|tenho|preciso|posso|e|vence)|pode|posso|devo|obrigatori|lei|artigo|direito|regra"
     r"|diferenca entre|faixas?|aliquotas?|tabela|teto|norma|portaria)\b"
 )
+# "quantos dias de férias...", "até que dia...", "qual a multa...", "dá para dividir...", "como fica o 13º de quem...": o que a lei
+# diz, não uma conta. Vai para a assistente, que consulta a legislação e cita o artigo. Só sem valor na mensagem: "como fica a
+# rescisão de quem ganha R$ 3.000?" e "qual a multa do FGTS de quem ganha 3 mil?" são pedidos de conta e seguem para o cálculo.
+_PERGUNTA_DE_REGRA_SEM_VALOR = re.compile(
+    r"\b(?:quantos dias|(?:ate )?que dia|antecedencia|qual (?:e )?(?:a|o) (?:multa|percentual|porcentagem)|da (?:para|pra)|como fica)\b"
+)
+_VALORES_DA_CONTA = ("salario", "saldo_fgts", "prolabore")
 _PEDE_CONTA = re.compile(r"\b(?:calcul|recalcul|simul|gera|gerar|emit|monta|montar|prepara)|\bquanto\b(?! tempo)|\bqual (?:o|a) valor\b")
 
 
@@ -306,7 +314,12 @@ def pergunta_fora_do_calculo(mensagem: str) -> bool:
         return True
     if _PEDE_CONTA.search(norm):
         return False
-    return bool(_SOBRE_DOCUMENTO.search(norm) or _PERGUNTA_DE_REGRA.search(norm) or _PEDE_EXPLICACAO.search(norm))
+    if _SOBRE_DOCUMENTO.search(norm) or _PERGUNTA_DE_REGRA.search(norm) or _PEDE_EXPLICACAO.search(norm):
+        return True
+    if not _PERGUNTA_DE_REGRA_SEM_VALOR.search(norm):
+        return False
+    dados = extrair_dados(mensagem)  # o mesmo extrator do cálculo: se ele acha salário, saldo ou pró-labore, é conta
+    return not any(dados.get(campo) for campo in _VALORES_DA_CONTA)
 
 
 def detectar_tipo_calculo(mensagem: str) -> Optional[str]:

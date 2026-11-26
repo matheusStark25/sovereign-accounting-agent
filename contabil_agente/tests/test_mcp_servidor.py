@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import subprocess
 import sys
 from datetime import date
@@ -10,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from contabil_agente.calc import servico
+from contabil_agente.chat.ferramentas import Ferramentas
 from contabil_agente.chat.mcp_servidor import FERRAMENTAS_EXPOSTAS, ServidorMCP, servir
 from contabil_agente.security.injecao import AVISO_FERRAMENTA, AVISO_REMOVIDO
 
@@ -62,7 +64,8 @@ def test_ping(servidor):
 
 def test_lista_as_ferramentas_do_chat_menos_o_historico_de_documentos(servidor):
     ferramentas = servidor.tratar(pedido(2, "tools/list"))["result"]["tools"]
-    assert [f["name"] for f in ferramentas] == list(FERRAMENTAS_EXPOSTAS)
+    # sem índice da legislação (os testes nunca usam o da máquina), a busca na legislação fica de fora da lista
+    assert [f["name"] for f in ferramentas] == [n for n in FERRAMENTAS_EXPOSTAS if n != "consultar_legislacao"]
     assert "documentos_recentes" not in FERRAMENTAS_EXPOSTAS
     for f in ferramentas:
         assert f["description"]
@@ -113,8 +116,37 @@ def test_resultado_com_instrucao_escondida_e_blindado():
     assert AVISO_REMOVIDO in texto and AVISO_FERRAMENTA in texto
 
 
+def test_com_o_indice_a_busca_na_legislacao_entra_na_lista_e_volta_com_citacao_e_link(base_legislacao):
+    s = ServidorMCP(ferramentas=Ferramentas("mcp-local", hoje=HOJE, legislacao=base_legislacao))
+    s.tratar(pedido(0, "initialize", CLIENTE))
+    assert [f["name"] for f in s.tratar(pedido(1, "tools/list"))["result"]["tools"]] == list(FERRAMENTAS_EXPOSTAS)
+    r = chamar(s, "consultar_legislacao", {"pergunta": "qual o prazo para pagar as verbas da rescisão?", "quantidade": 3})
+    primeiro = r["structuredContent"]["trechos"][0]
+    assert r["isError"] is False and primeiro["citacao"].startswith("CLT, art. 477")
+    assert primeiro["link"].startswith("https://www.planalto.gov.br/") and "CLT, art. 477" in r["content"][0]["text"]
+
+
+def test_busca_na_legislacao_pelo_processo_de_verdade_do_cli(base_legislacao):
+    from contabil_agente.rag.modelos import pasta_de_modelos
+    from contabil_agente.tests import rag_comum
+
+    ambiente = {**os.environ, "RAG_INDICE": str(rag_comum.indice_completo()), "RAG_MODELOS_DIR": str(pasta_de_modelos()),
+                "RAG_MODO": "hibrido"}
+    mensagens = [pedido(1, "initialize", CLIENTE), pedido(2, "tools/list"),
+                 pedido(3, "tools/call", {"name": "consultar_legislacao", "arguments": {"pergunta": "quantos dias de férias depois de um ano de trabalho"}})]
+    processo = subprocess.run(
+        [sys.executable, "-m", "agente_v2.cli", "servidor-mcp"], input="".join(json.dumps(m) + "\n" for m in mensagens),
+        capture_output=True, text=True, encoding="utf-8", cwd=RAIZ, timeout=300, env=ambiente,
+    )
+    assert processo.returncode == 0, processo.stderr
+    respostas = [json.loads(linha) for linha in processo.stdout.splitlines()]
+    assert "consultar_legislacao" in [f["name"] for f in respostas[1]["result"]["tools"]]
+    assert "CLT, art. 130" in respostas[2]["result"]["content"][0]["text"]
+
+
 def test_ferramenta_fora_da_lista_e_argumento_invalido_sao_erro_de_parametro(servidor):
     assert servidor.tratar(pedido(4, "tools/call", {"name": "documentos_recentes", "arguments": {}}))["error"]["code"] == -32602
+    assert servidor.tratar(pedido(4, "tools/call", {"name": "consultar_legislacao", "arguments": {}}))["error"]["code"] == -32602  # sem índice
     assert servidor.tratar(pedido(5, "tools/call", {"name": "calcular", "arguments": "texto"}))["error"]["code"] == -32602
 
 
