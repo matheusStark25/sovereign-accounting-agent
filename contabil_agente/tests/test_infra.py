@@ -271,7 +271,10 @@ def test_entrada_do_alertmanager_e_sh_com_quebra_de_linha_unix_e_recusa_webhook_
 def test_imagem_leva_os_modelos_e_o_indice_da_legislacao_fora_do_volume_de_dados():
     d = ler("Dockerfile")
     assert "RAG_INDICE=/opt/rag/legislacao.sqlite" in d and "RAG_MODELOS_DIR=/opt/rag/modelos" in d
-    assert d.index("COPY contabil_agente") < d.index("RUN python -m agente_v2.cli indexar-legislacao") < d.index("USER app")
+    # os dois modelos entram na imagem: a indexação só baixa o de embeddings, e sem o cross-encoder a busca padrão fica
+    # desligada (foi o que o CI pegou na execução 45913692385)
+    assert (d.index("COPY contabil_agente") < d.index("RUN python -m agente_v2.cli baixar-modelos")
+            < d.index("python -m agente_v2.cli indexar-legislacao") < d.index("USER app"))
     assert "/opt/rag" not in d.split("chown", 1)[1]  # o usuário da aplicação só lê os modelos e o índice
     assert "contabil_agente/rag" not in ler(".dockerignore")  # o corpus versionado vai para a imagem
 

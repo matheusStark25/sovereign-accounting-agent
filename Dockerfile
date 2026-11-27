@@ -30,8 +30,10 @@ COPY rules ./rules
 
 # Busca na legislação (RAG): os dois modelos (baixados da revisão fixa e conferidos pelo SHA-256) e o índice das leis do
 # corpus versionado entram na imagem. Ela sobe e busca sem internet, e o índice que roda é o que foi construído aqui. Fica
-# fora de /data (volume) e é do root: o usuário da aplicação só lê.
-RUN python -m agente_v2.cli indexar-legislacao
+# fora de /data (volume) e é do root: o usuário da aplicação só lê. O baixar-modelos vem antes porque a indexação só usa o
+# modelo de embeddings, e a busca padrão precisa também do cross-encoder (sem ele, a API sobe com a busca desligada).
+RUN python -m agente_v2.cli baixar-modelos \
+    && python -m agente_v2.cli indexar-legislacao
 
 RUN useradd --system --uid 10001 --create-home app \
     && mkdir -p /data \
