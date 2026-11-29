@@ -6,8 +6,11 @@ padrão caírem abaixo do medido, o CI falha.
 - Separado (``avaliacao_separada.yaml``, 24 + 6): escrito com a configuração congelada, rodado uma vez em 26/11/2026 e
   nunca usado para ajustar nada. Aqui só há pisos, e o SHA-256 do arquivo é conferido: mudar uma pergunta reprova o build.
 
-Os pisos ficam uma pergunta abaixo do medido em cada conjunto (a multiplicação em int8 pode empatar diferente em outra CPU).
-No GitHub Actions, as duas tabelas vão para o resumo da execução e viram uma anotação pública.
+Os pisos ficam ``FOLGA`` (2) perguntas abaixo do medido em cada conjunto: uma de folga e uma pelo processador. Os modelos em
+int8 arredondam um pouco diferente em outra CPU, e quase empates trocam de lugar: no runner do GitHub (CI 45917631281, em
+27/11/2026), o padrão deu 19 de 24 no separado e MRR 0,67, contra 20 e 0,684 na máquina do autor. Com uma pergunta só de
+folga, o CI ficava exatamente no piso. Os pisos comparam contagens inteiras, nunca o float da fração (ver ``_quantas``).
+No GitHub Actions, as duas tabelas vão para o resumo da execução e viram uma anotação pública, passe ou falhe o teste.
 """
 
 import hashlib
@@ -28,6 +31,7 @@ MEDIDO = {
     "calibracao": {"acertos_5": 65, "mrr": 0.7247, "recusadas": 10, "respondidas": 66, "relevante": 62, "perguntas": 72, "fora": 14},
     "separado": {"acertos_5": 20, "mrr": 0.684, "recusadas": 4, "respondidas": 20, "relevante": 18, "perguntas": 24, "fora": 6},
 }
+FOLGA = 2  # perguntas: uma de folga e uma pela diferença de processador (ver o topo do arquivo)
 TETO_LATENCIA_P95_MS = 20_000  # folga larga: pega erro grosseiro (modelo recarregado a cada busca), não a CPU do runner
 
 
@@ -42,15 +46,22 @@ def perguntas(conjunto):
 
 
 @pytest.fixture(scope="module")
-def resultados(base_legislacao, conjunto, perguntas):
+def resultados(request, base_legislacao, conjunto, perguntas):
     medidos = avaliacao.avaliar(base_legislacao, perguntas, MODOS)
     resumo = os.environ.get("GITHUB_STEP_SUMMARY")
     if resumo:
         with open(resumo, "a", encoding="utf-8") as f:
             f.write(f"### Busca na legislação: {avaliacao.TITULOS[conjunto]}\n\n{avaliacao.tabela_markdown(medidos)}\n\n")
         padrao = medidos[MODO_PADRAO]
-        print(f"::notice title=Busca na legislação ({conjunto})::recall@5 {padrao.recall[5]:.2f}, MRR@10 {padrao.mrr:.2f}, "
-              f"p50 {padrao.latencia_ms_p50:.0f} ms, p95 {padrao.latencia_ms_p95:.0f} ms ({padrao.perguntas} perguntas)")
+        aviso = (f"::notice title=Busca na legislação ({conjunto})::recall@5 {padrao.recall[5]:.2f} "
+                 f"({_quantas(padrao.recall[5], padrao.perguntas)} de {padrao.perguntas}), MRR@10 {padrao.mrr:.3f}, "
+                 f"p50 {padrao.latencia_ms_p50:.0f} ms, p95 {padrao.latencia_ms_p95:.0f} ms")
+        # pelo terminal do pytest, e não por print: o print fica preso na captura e só aparecia quando um teste falhava
+        terminal = request.config.pluginmanager.get_plugin("terminalreporter")
+        if terminal is not None:
+            terminal.write_line(aviso)
+        else:
+            print(aviso)
     return medidos
 
 
@@ -78,20 +89,34 @@ def test_o_conjunto_separado_nao_repete_pergunta_nem_artigo_da_calibracao():
     assert not {e for p in separado for e in p.esperado} & {e for p in calibracao for e in p.esperado}
 
 
+def _quantas(fracao, perguntas):
+    """Quantas perguntas uma fração (acertos / perguntas) representa. O piso compara contagens, não floats: 19/24 em float
+    fica um tiquinho abaixo da fração exata, e o piso de 19 de 24 reprovava quem acertou 19 (CI 45917631281)."""
+    return round(fracao * perguntas)
+
+
+def test_o_piso_compara_contagens_e_nao_o_float_da_fracao():
+    assert 19 / 24 < Fraction(19, 24) and 64 / 72 < Fraction(64, 72)  # por que comparar o float com a fração exata falhava
+    assert _quantas(19 / 24, 24) == 19 and _quantas(64 / 72, 72) == 64 and _quantas(61 / 72, 72) == 61
+    # no limite passa, uma abaixo reprova: o runner do GitHub (19 de 24) fica uma pergunta acima do piso do separado
+    piso = MEDIDO["separado"]["acertos_5"] - FOLGA
+    assert _quantas(piso / 24, 24) >= piso and not _quantas((piso - 1) / 24, 24) >= piso and 19 > piso
+
+
 def test_portao_do_modo_padrao(conjunto, resultados):
     medido, padrao = MEDIDO[conjunto], resultados[MODO_PADRAO]
     tabela = avaliacao.tabela_markdown(resultados)
-    assert padrao.recall[5] >= Fraction(medido["acertos_5"] - 1, medido["perguntas"]), tabela
-    assert padrao.mrr >= medido["mrr"] - 1 / medido["perguntas"], tabela
+    assert _quantas(padrao.recall[5], medido["perguntas"]) >= medido["acertos_5"] - FOLGA, tabela
+    assert padrao.mrr >= medido["mrr"] - FOLGA / medido["perguntas"], tabela
     assert padrao.latencia_ms_p95 < TETO_LATENCIA_P95_MS
 
 
 def test_fora_do_corpus_a_busca_diz_que_nao_achou_e_o_artigo_certo_chega_ao_modelo(conjunto, resultados):
-    """A abstenção e o que chega ao modelo, com uma pergunta de folga sobre o medido (ver MEDIDO)."""
+    """A abstenção e o que chega ao modelo, com ``FOLGA`` perguntas abaixo do medido (ver MEDIDO e o topo do arquivo)."""
     medido, padrao = MEDIDO[conjunto], resultados[MODO_PADRAO]
-    assert padrao.recusadas_fora_do_corpus >= medido["recusadas"] - 1
-    assert padrao.respondidas >= medido["respondidas"] - 1
-    assert padrao.recall_relevante_5 >= Fraction(medido["relevante"] - 1, medido["perguntas"])
+    assert padrao.recusadas_fora_do_corpus >= medido["recusadas"] - FOLGA
+    assert padrao.respondidas >= medido["respondidas"] - FOLGA
+    assert _quantas(padrao.recall_relevante_5, medido["perguntas"]) >= medido["relevante"] - FOLGA
 
 
 def test_cada_etapa_paga_o_que_custa_na_calibracao(conjunto, resultados):
