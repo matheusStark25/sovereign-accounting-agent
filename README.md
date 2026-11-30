@@ -193,7 +193,9 @@ itself: building the index and searching it send nothing to any provider.
    Embeddings come from `intfloat/multilingual-e5-small` (MIT, 384 dimensions; the ONNX build from
    `Xenova/multilingual-e5-small`) and re-ranking from `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (Apache-2.0, trained
    on mMARCO, which includes Portuguese). Both are quantized int8 ONNX models running on the CPU, with no PyTorch, pinned
-   to a commit and checked by SHA-256 when downloaded and again when loaded. Each text is encoded on its own, because with
+   to a commit and checked by SHA-256 when downloaded and again when loaded. The re-ranker uses the build that the same
+   commit publishes for each processor family: uint8 weights on x86-64 (no saturation on CPUs that only have AVX2) and
+   int8 on ARM64. Each text is encoded on its own, because with
    dynamic quantization a batch would change the result. The same corpus with the same model gives the same index ID, and
    rebuilding on the same machine gives bit-identical vectors (tested). The Docker image ships the models and the index, so
    it searches offline.
@@ -665,7 +667,8 @@ cryptography and infrastructure consistency. The post-quantum cryptography (ML-K
 the `cryptography` package) is checked on every run against two independent implementations (`kyber-py` and
 `dilithium-py`, tests only). The live AI tests (`contabil_agente/tests/test_ia_ao_vivo.py`) run when there is a key in
 `.env.teste` (verified with Groq, including the prompt-injection attempt against the real model). CI
-(`.github/workflows/ci.yml`) runs lint, tests, `pip-audit`, `bandit`, `gitleaks`, the image build with `trivy` and the
+(`.github/workflows/ci.yml`) runs lint, tests, `pip-audit`, `bandit`, `gitleaks`, the image build on native amd64 and
+arm64 machines (each image runs a legislation search with the citation checked, and goes through `trivy`) and the
 **full stack** from `docker-compose.yml` (API, worker, password-protected Redis and nginx): it checks `/health` over TLS,
 `/metrics` closed on the public port, port 8443 refusing clients without a certificate (mTLS), login with a protected
 route and the worker talking to Redis. Another job brings up observability: Prometheus sees the API and loads the 9 rules

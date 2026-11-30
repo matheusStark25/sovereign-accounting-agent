@@ -84,11 +84,46 @@ jobs:
           EOF
 
   imagem:
-    runs-on: ubuntu-latest
+    # Uma imagem por arquitetura, cada uma construída numa máquina nativa (sem emulação: a indexação roda o modelo de embeddings
+    # em todos os trechos das leis, e emulada levaria dezenas de minutos). O arm64 é o processador do servidor da demonstração
+    # (Ampere A1 da Oracle): a imagem dele leva as rodas arm64 (onnxruntime, tokenizers, sqlite-vec) e a variante arm64 do
+    # reclassificador, e a busca roda dentro dela.
+    name: imagem (${{ matrix.arquitetura }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arquitetura: amd64
+            maquina: ubuntu-latest
+          - arquitetura: arm64
+            maquina: ubuntu-24.04-arm
+    runs-on: ${{ matrix.maquina }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Construir a imagem (sem publicar)
-        run: docker build -t sovereign-accounting-agent:ci .
+      - name: Construir a imagem desta arquitetura (sem publicar)
+        run: docker buildx build --platform "linux/${{ matrix.arquitetura }}" --load -t sovereign-accounting-agent:ci .
+      - name: A imagem é desta arquitetura e leva a variante fixada do reclassificador, conferida pelo SHA-256
+        run: |
+          test "$(docker image inspect --format '{{.Architecture}}' sovereign-accounting-agent:ci)" = "${{ matrix.arquitetura }}"
+          docker run --rm -i -e ARQUITETURA="${{ matrix.arquitetura }}" sovereign-accounting-agent:ci python - <<'EOF'
+          import os, platform
+          from contabil_agente.rag.embeddings import Embeddings, Reclassificador
+          from contabil_agente.rag.modelos import pasta_de_modelos
+          esperado = {"amd64": ("x86_64", "onnx/model_quint8_avx2.onnx"), "arm64": ("aarch64", "onnx/model_qint8_arm64.onnx")}
+          maquina, onnx = esperado[os.environ["ARQUITETURA"]]
+          assert platform.machine() == maquina, platform.machine()
+          # carrega de verdade o que a busca carrega (o arquivo é conferido pelo tamanho e pelo SHA-256 antes de abrir)
+          for carregado in (Embeddings(pasta_de_modelos()), Reclassificador(pasta_de_modelos())):
+              print(platform.machine(), carregado.modelo.repositorio, carregado.modelo.onnx.caminho, carregado.modelo.onnx.sha256)
+          assert carregado.modelo.onnx.caminho == onnx, carregado.modelo.onnx.caminho
+          EOF
+      - name: A busca roda dentro da imagem (rodas e reclassificador desta arquitetura) e cita o artigo certo
+        run: |
+          set -o pipefail
+          docker run --rm sovereign-accounting-agent:ci python -m agente_v2.cli consultar-legislacao \
+            "quantos dias de férias o empregado tem depois de um ano de trabalho?" --quantidade 3 | tee busca.txt
+          head -n 1 busca.txt | grep -q '^CLT, art\. 130  (https://www\.planalto\.gov\.br/'
       - name: A imagem sobe e responde ao /health
         run: |
           docker run -d --name api -p 8000:8000 \

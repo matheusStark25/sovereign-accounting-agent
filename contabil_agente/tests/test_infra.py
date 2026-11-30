@@ -279,6 +279,23 @@ def test_imagem_leva_os_modelos_e_o_indice_da_legislacao_fora_do_volume_de_dados
     assert "contabil_agente/rag" not in ler(".dockerignore")  # o corpus versionado vai para a imagem
 
 
+def test_ci_constroi_a_imagem_nativa_em_amd64_e_arm64_e_busca_dentro_de_cada_uma():
+    texto = ler(".github/workflows/ci.yml")
+    imagem = yaml.safe_load(texto)["jobs"]["imagem"]
+    pernas = {(m["arquitetura"], m["maquina"]) for m in imagem["strategy"]["matrix"]["include"]}
+    # o arm64 é o processador do servidor da demonstração (Ampere A1); cada perna roda numa máquina da própria arquitetura
+    assert pernas == {("amd64", "ubuntu-latest"), ("arm64", "ubuntu-24.04-arm")}
+    assert imagem["runs-on"] == "${{ matrix.maquina }}" and imagem["strategy"]["fail-fast"] is False
+    passos = [str(p.get("run", "")) for p in imagem["steps"]]
+    construir = next(p for p in passos if "buildx build" in p)
+    assert '--platform "linux/${{ matrix.arquitetura }}"' in construir and "--load" in construir
+    juntos = " ".join(passos)
+    assert "{{.Architecture}}" in juntos and "model_qint8_arm64.onnx" in juntos and "model_quint8_avx2.onnx" in juntos
+    assert "consultar-legislacao" in juntos and "CLT, art\\. 130" in juntos  # a busca roda dentro da imagem de cada arquitetura
+    assert "trivy image" in juntos and "/health" in juntos
+    assert "qemu" not in texto.lower()  # nada emulado: a medida e o índice da imagem são do processador de verdade
+
+
 def test_ci_guarda_os_modelos_em_cache_e_confere_a_busca_dentro_da_imagem():
     ci = ler(".github/workflows/ci.yml")
     assert "~/.cache/sovereign-accounting-agent" in ci and "hashFiles('contabil_agente/rag/**')" in ci
