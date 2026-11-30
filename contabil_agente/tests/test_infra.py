@@ -1,6 +1,7 @@
 """Consistência da infraestrutura (Docker, compose, nginx, CI, dependências, segredos), sem precisar do Docker."""
 
 import ast
+import json
 import re
 import subprocess
 import sys
@@ -306,3 +307,88 @@ def test_corpus_da_legislacao_versionado_tem_todas_as_fontes_do_manifesto():
     fontes = yaml.safe_load(ler("contabil_agente/rag/corpus/fontes.yaml"))["fontes"]
     for fonte in fontes:
         assert (RAIZ / "contabil_agente" / "rag" / "corpus" / f"{fonte['id']}.json").is_file(), fonte["id"]
+
+
+# ----------------------------------------------------------------------------- nuvem (infra/oci, Oracle Always Free)
+def _chaves_do_templatefile(texto):
+    """Os nomes passados ao templatefile do cloud-init (o bloco entre ``templatefile(`` e ``}))``)."""
+    inicio = texto.index("cloud-init.yaml.tftpl")
+    return set(re.findall(r"^\s+([a-z_]+)\s+=", texto[inicio:texto.index("})", inicio)], re.M))
+
+
+def _cloud_init_gerado():
+    modelo = ler("infra/oci/cloud-init.yaml.tftpl")
+    # só interpolação simples (${nome}), sem diretiva nem escape: assim esta leitura dá o mesmo que o templatefile
+    assert "%{" not in modelo and "$${" not in modelo
+    assert len(re.findall(r"\$\{", modelo)) == len(re.findall(r"\$\{[a-z_]+\}", modelo))
+    nomes = set(re.findall(r"\$\{([a-z_]+)\}", modelo))
+    return nomes, re.sub(r"\$\{([a-z_]+)\}", lambda m: f"exemplo-{m.group(1)}", modelo)
+
+
+def test_cloud_init_usa_exatamente_as_variaveis_que_o_terraform_passa():
+    nomes, _ = _cloud_init_gerado()
+    assert nomes == _chaves_do_templatefile(ler("infra/oci/servidor.tf"))
+    assert nomes == _chaves_do_templatefile(ler("infra/oci/testes/cloud-init/main.tf"))  # o exemplo que o CI confere
+
+
+def test_cloud_init_endurece_o_ssh_e_instala_ferramentas_conferidas():
+    _, gerado = _cloud_init_gerado()
+    assert gerado.startswith("#cloud-config\n")
+    config = yaml.safe_load(gerado)
+    arquivos = {a["path"]: a for a in config["write_files"]}
+    ssh = arquivos["/etc/ssh/sshd_config.d/90-sovereign.conf"]["content"]
+    for linha in ("PasswordAuthentication no", "KbdInteractiveAuthentication no", "PermitRootLogin no"):
+        assert linha in ssh.splitlines()
+    docker = json.loads(arquivos["/etc/docker/daemon.json"]["content"])
+    assert docker["data-root"].startswith("/var/lib/sovereign/") and docker["no-new-privileges"] is True
+    assert "RequiresMountsFor=/var/lib/sovereign" in arquivos["/etc/systemd/system/docker.service.d/10-disco-de-dados.conf"]["content"]
+    ferramentas = arquivos["/usr/local/sbin/sovereign-instalar-ferramentas"]["content"]
+    assert "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:" in ferramentas  # a chave do repositório do Docker
+    assert re.search(r'echo "[0-9a-f]{64}  /tmp/cosign" \| sha256sum -c', ferramentas)  # cosign de versão fixa
+    disco = arquivos["/usr/local/sbin/sovereign-preparar-disco"]["content"]
+    assert "if ! blkid" in disco and disco.index("if ! blkid") < disco.index("mkfs.ext4")  # só formata disco vazio
+    config_da_implantacao = arquivos["/etc/sovereign/implantacao.env"]["content"]
+    assert not re.search(r"(?i)(senha|password|secret|token|chave)\s*=", config_da_implantacao)  # sem segredo
+    assert re.search(r"^OCI_CLI=ghcr\.io/oracle/oci-cli:\d{8}@sha256:[0-9a-f]{64}$", config_da_implantacao, re.M)
+    passos = [p if isinstance(p, str) else " ".join(p) for p in config["runcmd"]]
+    assert passos.index("/usr/local/sbin/sovereign-preparar-disco") < passos.index("/usr/local/sbin/sovereign-instalar-ferramentas")
+
+
+def test_scripts_do_cloud_init_passam_no_bash_n(tmp_path):
+    import shutil
+
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("sem bash nesta máquina (o CI roda o shellcheck)")
+    _, gerado = _cloud_init_gerado()
+    scripts = [a for a in yaml.safe_load(gerado)["write_files"] if a["content"].startswith("#!/bin/bash")]
+    assert scripts
+    for a in scripts:
+        arquivo = tmp_path / Path(a["path"]).name
+        arquivo.write_bytes(a["content"].encode("utf-8"))
+        r = subprocess.run([bash, "-n", str(arquivo)], capture_output=True, text=True)
+        assert r.returncode == 0, (a["path"], r.stderr)
+        assert a["content"].splitlines()[1:2] and "set -euo pipefail" in a["content"], a["path"]
+
+
+def test_terraform_sem_estado_sem_credencial_e_com_o_provedor_fixado():
+    assert not [p for p in versionados() if p.suffix in (".tfstate", ".tfplan") or ".terraform" in p.parts]
+    lock = ler("infra/oci/.terraform.lock.hcl")
+    versao = re.search(r'version\s*=\s*"= ([0-9.]+)"', ler("infra/oci/versions.tf")).group(1)
+    assert f'version     = "{versao}"' in lock and lock.count("zh:") >= 10  # SHA-256 do provedor em todas as plataformas
+    textos = " ".join(p.read_text(encoding="utf-8") for p in (RAIZ / "infra" / "oci").rglob("*.tf"))
+    for proibido in ("private_key", "fingerprint", "user_ocid", "auth = \"ApiKey\"", "config_file_profile"):
+        assert proibido not in textos, proibido  # o Resource Manager autentica; nenhuma chave da nuvem na configuração
+    ci = ler(".github/workflows/ci.yml")
+    assert "OCI_" not in ci and "secrets.OCI" not in ci  # o GitHub não tem credencial da Oracle
+
+
+def test_ci_confere_a_infra_sem_falar_com_a_oracle():
+    ci = yaml.safe_load(ler(".github/workflows/ci.yml"))
+    infra = ci["jobs"]["infra"]
+    passos = " ".join(str(p.get("run", "")) for p in infra["steps"])
+    for esperado in ("terraform-1.5.7 validate", "terraform-1.5.7 fmt -check", "terraform-1.17.2 test -test-directory=testes",
+                     "tflint --format compact", "checkov -d . --framework terraform", "cloud-init schema", "shellcheck"):
+        assert esperado in passos, esperado
+    assert "sha256sum -c" in passos  # as ferramentas baixadas são conferidas
+    assert "plan" not in re.findall(r"terraform-[0-9.]+ (\w+)", passos)  # plano só no Resource Manager, revisado antes do apply

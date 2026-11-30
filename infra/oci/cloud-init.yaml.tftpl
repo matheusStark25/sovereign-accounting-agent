@@ -1,0 +1,118 @@
+#cloud-config
+# Preparação do servidor da demonstração (Ubuntu 24.04, ARM64), gerada pelo Terraform em infra/oci. Roda uma vez, na
+# primeira subida. Nada aqui é segredo: os segredos ficam no OCI Vault e o servidor os lê pela identidade da instância.
+
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - unattended-upgrades
+
+write_files:
+  # SSH só por chave, sem root, e só para dentro (os túneis para o Grafana e o Prometheus usam encaminhamento local).
+  - path: /etc/ssh/sshd_config.d/90-sovereign.conf
+    permissions: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      AllowAgentForwarding no
+      AllowTcpForwarding local
+      X11Forwarding no
+      MaxAuthTries 3
+      LoginGraceTime 30
+
+  # Correções de segurança automáticas, com reinício (quando o kernel pede) às 4h de Brasília, depois do backup das 3h.
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/apt/apt.conf.d/52sovereign-atualizacoes
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "07:00";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+  # O Docker guarda imagens e volumes no disco de dados (com backup diário), e não sobe sem ele montado.
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    content: |
+      {
+        "data-root": "/var/lib/sovereign/docker",
+        "log-driver": "json-file",
+        "log-opts": { "max-size": "20m", "max-file": "5" },
+        "live-restore": true,
+        "no-new-privileges": true
+      }
+  - path: /etc/systemd/system/docker.service.d/10-disco-de-dados.conf
+    permissions: "0644"
+    content: |
+      [Unit]
+      RequiresMountsFor=/var/lib/sovereign
+
+  # Configuração do agente de implantação (sem segredo).
+  - path: /etc/sovereign/implantacao.env
+    permissions: "0644"
+    content: |
+      DOMINIO=${dominio}
+      IMAGEM=${imagem}
+      IDENTIDADE_DO_CI=${identidade_do_ci}
+      EMISSOR_DO_CI=https://token.actions.githubusercontent.com
+      REGIAO=${regiao}
+      COFRE=${cofre}
+      OCI_CLI=ghcr.io/oracle/oci-cli:20261111@sha256:2127c2f50ee1353fa78cbf538ab91ffaccc0d02b6d0b4144530cef6ee69709f5
+
+  - path: /usr/local/sbin/sovereign-preparar-disco
+    permissions: "0750"
+    content: |
+      #!/bin/bash
+      # Monta o disco de dados em /var/lib/sovereign. Formata só se ele vier vazio (primeira subida): um disco que já tem
+      # dados, reanexado a um servidor novo, nunca é formatado.
+      set -euo pipefail
+      disco="${disco_de_dados}"
+      for _ in $(seq 1 60); do [ -e "$disco" ] && break; sleep 5; done
+      [ -e "$disco" ] || { echo "o disco de dados $disco não apareceu" >&2; exit 1; }
+      if ! blkid -p "$disco" >/dev/null 2>&1; then
+        mkfs.ext4 -q -L sovereign-dados "$disco"
+      fi
+      mkdir -p /var/lib/sovereign
+      if ! grep -q '^LABEL=sovereign-dados ' /etc/fstab; then
+        echo 'LABEL=sovereign-dados /var/lib/sovereign ext4 defaults,nofail,noatime,_netdev,x-systemd.device-timeout=120 0 2' >> /etc/fstab
+      fi
+      systemctl daemon-reload
+      mountpoint -q /var/lib/sovereign || mount /var/lib/sovereign
+      mountpoint -q /var/lib/sovereign
+
+  - path: /usr/local/sbin/sovereign-instalar-ferramentas
+    permissions: "0750"
+    content: |
+      #!/bin/bash
+      # Docker do repositório oficial (chave conferida pela impressão digital) e cosign de versão fixa (SHA-256 conferido).
+      set -euo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+      chave=$(mktemp)
+      curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$chave"
+      gpg --show-keys --with-colons "$chave" | grep -qx 'fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:'
+      install -d -m 0755 /etc/apt/keyrings
+      install -m 0644 "$chave" /etc/apt/keyrings/docker.asc
+      # shellcheck source=/dev/null
+      . /etc/os-release
+      echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $VERSION_CODENAME stable" \
+        > /etc/apt/sources.list.d/docker.list
+      apt-get update -q
+      apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-compose-plugin
+      curl -fsSL -o /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-arm64
+      echo "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2  /tmp/cosign" | sha256sum -c --quiet -
+      install -m 0755 /tmp/cosign /usr/local/bin/cosign
+      rm -f /tmp/cosign "$chave"
+
+runcmd:
+  - [systemctl, restart, ssh]
+  - [/usr/local/sbin/sovereign-preparar-disco]
+  - [/usr/local/sbin/sovereign-instalar-ferramentas]
+  - [systemctl, enable, --now, docker]
