@@ -5,6 +5,10 @@ provider "registry.terraform.io/hashicorp/time" {
   version     = "0.14.2"
   constraints = "0.14.2"
   hashes = [
+    "h1:eQRXh8mZFlUJfzYXKdaYRHRMhiS2cFyCfgP1mjkrtuI=",
+    "h1:gnP2hptiFIHSHUFBvAFKhE/Yh5u5yVEx+P7XSB58A/E=",
+    "h1:mwxQFMxGnM+Xm3F76yeHSAfPr3RZq/+XGT1vjgwiRWQ=",
+    "h1:pmcYDG9dBx6l+2YQFP59egVwno/yf0l1QS56gl2PzLY=",
     "h1:pzcwOL4EnAXPWkGDyq/RfnKLb/+iqIs1adLH22oUNTk=",
     "zh:0aa1028d91041f4dceba193e3707dac57358d0063d97e20700e554758b67baca",
     "zh:32bee9f2b2678e2a0789ad86e716d09ca1d5450180b3cd8033ee7a251bfd352e",
@@ -26,6 +30,10 @@ provider "registry.terraform.io/oracle/oci" {
   version     = "9.13.0"
   constraints = "9.13.0"
   hashes = [
+    "h1:MqC3znhJFJl8x0aGhrjlv8rt+EiHbxkEBh1PJeXdW6U=",
+    "h1:OpbZXnvTHkkbnPiLaNZ589sqZF+1/2ngjulpLLAQeXw=",
+    "h1:WUzSWPz3t7BZk/KmT88olvvupp8bnDL2FhYnIGq8zpE=",
+    "h1:lThR39Yv88oXRA/E8T2Od15hTUnV+ZWuUBAyO54B2H4=",
     "h1:wcaid2uFWSvQET6BWPJDWRqsvFSb9HFazCbzbLEEHFc=",
     "zh:115829532c804bb0cc112bfb81bb831ffb272cb104eb4dcadb4a15ea806f176c",
     "zh:14e31b73777570f828e821fc51bd8ecfcbbcb42e5f5ad51f3813b40fc74a0275",

@@ -429,6 +429,9 @@ def test_terraform_sem_estado_sem_credencial_e_com_o_provedor_fixado():
         bloco = lock[lock.index(f'provider "registry.terraform.io/{fonte}"'):]
         bloco = bloco[:bloco.index("\n}\n")]
         assert f'version     = "{versao}"' in bloco and bloco.count("zh:") >= 5, fonte
+        # o h1 (o pacote instalado) de cada plataforma que roda o Terraform: sem o do Linux, o validate do CI recusava o
+        # provedor ("does not match any of the checksums recorded in the dependency lock file", run 46936039340)
+        assert bloco.count('"h1:') >= 5, f"{fonte}: rode terraform providers lock com linux_amd64, linux_arm64, windows_amd64, darwin_amd64 e darwin_arm64"
     textos = " ".join(p.read_text(encoding="utf-8") for p in (RAIZ / "infra" / "oci").rglob("*.tf"))
     for proibido in ("private_key", "fingerprint", "user_ocid", "auth = \"ApiKey\"", "config_file_profile"):
         assert proibido not in textos, proibido  # o Resource Manager autentica; nenhuma chave da nuvem na configuração
