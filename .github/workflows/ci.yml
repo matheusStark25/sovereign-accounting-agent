@@ -156,6 +156,20 @@ jobs:
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress sovereign-accounting-agent:ci
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress --skip-db-update \
             --exit-code 1 --format json --output /saida/trivy.json sovereign-accounting-agent:ci
+      # Na main, a imagem que passou por tudo acima é guardada como artefato: o job publicar sobe exatamente ela, sem
+      # construir de novo. Pull request nunca chega aqui.
+      - name: Guardar a imagem testada para a publicação (só em push na main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save sovereign-accounting-agent:ci | gzip -1 > "imagem-${{ matrix.arquitetura }}.tar.gz"
+      - name: Enviar a imagem testada ao job publicar (só em push na main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: imagem-${{ matrix.arquitetura }}
+          path: imagem-${{ matrix.arquitetura }}.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
       - name: Achados do trivy como anotação
         if: failure()
         run: |
@@ -416,3 +430,55 @@ jobs:
       - name: O firewall do servidor contra regras equivalentes às da imagem da Oracle (Caddy alcançável, metadados não)
         # por último: o teste deixa no runner o firewall da imagem (só SSH entra), e nada depois dele precisa receber conexão
         run: sudo bash testes/firewall.sh "$RUNNER_TEMP/scripts/sovereign-firewall-conteineres"
+
+  publicar:
+    # Publica no GitHub Container Registry, só em push na main e só depois de todos os jobs verdes (pull request nunca chega
+    # aqui). Sobe as duas imagens que o CI testou, as mesmas do artefato, sem construir de novo, junta as duas num índice
+    # multiarquitetura e assina o índice sem chave guardada: o certificado do Sigstore diz que quem assinou foi este
+    # workflow, na main. A tag main só passa a apontar para o índice depois de a assinatura ser conferida. O servidor só
+    # roda imagem com essa assinatura. As permissões de escrita (pacotes e o token OIDC da assinatura) existem só aqui.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [testes, seguranca, imagem, pilha, observabilidade, infra]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - name: As duas imagens testadas (amd64 e arm64)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: imagem-*
+          merge-multiple: true
+      - name: cosign 3.1.4 (SHA-256 fixado)
+        run: |
+          curl -fsSLo cosign https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64
+          echo "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa  cosign" | sha256sum -c -
+          sudo install -m 0755 cosign /usr/local/bin/cosign
+          cosign version
+      - name: Subir as imagens, assinar o índice, conferir a assinatura e só então mover a tag main
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          identidade="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/ci.yml@refs/heads/main"
+          emissor="https://token.actions.githubusercontent.com"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for arq in amd64 arm64; do
+            gunzip -c "imagem-${arq}.tar.gz" | docker load
+            test "$(docker image inspect --format '{{.Architecture}}' sovereign-accounting-agent:ci)" = "$arq"
+            docker tag sovereign-accounting-agent:ci "${repo}:sha-${GITHUB_SHA}-${arq}"
+            docker push "${repo}:sha-${GITHUB_SHA}-${arq}"
+          done
+          docker buildx imagetools create -t "${repo}:sha-${GITHUB_SHA}" "${repo}:sha-${GITHUB_SHA}-amd64" "${repo}:sha-${GITHUB_SHA}-arm64"
+          digest=$(docker buildx imagetools inspect "${repo}:sha-${GITHUB_SHA}" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          cosign sign --yes "${repo}@${digest}"
+          # a mesma conferência que o servidor faz: só esta identidade, só este emissor
+          cosign verify --certificate-identity "$identidade" --certificate-oidc-issuer "$emissor" "${repo}@${digest}" > /dev/null
+          skopeo copy --all --preserve-digests "docker://${repo}@${digest}" "docker://${repo}:main"
+          test "$(docker buildx imagetools inspect "${repo}:main" --format '{{json .Manifest}}' | jq -r .digest)" = "$digest"
+          { echo "### Imagem publicada e assinada"; echo; echo "\`${repo}@${digest}\` (tags \`main\` e \`sha-${GITHUB_SHA}\`)"; } >> "$GITHUB_STEP_SUMMARY"

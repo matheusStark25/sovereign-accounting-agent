@@ -70,6 +70,10 @@ O e-mail não é segredo, e aparece no segredo `alertas-email`, na assinatura do
    - nos outros segredos digitados (`admin-senha`, `grafana-senha`, `groq-api-key`), crie uma versão nova pelo console:
      *Vault → sovereign-cofre → Secrets → nome → Create Secret Version*.
      Use uma chave da Groq nova, só para a demonstração.
+6. **Imagem pública no GitHub**, uma vez só, depois do primeiro push na `main` com o CI verde: o job `publicar` cria o
+   pacote `sovereign-accounting-agent` no GitHub Container Registry. Em *GitHub → Packages → sovereign-accounting-agent →
+   Package settings → Change visibility*, deixe-o público. O servidor puxa a imagem sem credencial nenhuma; o que garante
+   a origem é a assinatura, conferida pelo próprio servidor (só o workflow do CI na `main` pode ter assinado).
 
 **Out of host capacity**: falta vaga de A1 naquele data center. Troque `dominio_de_disponibilidade` (1, 2 ou 3) e aplique
 de novo. A cota vai junto.
