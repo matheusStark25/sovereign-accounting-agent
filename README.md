@@ -679,10 +679,6 @@ without errors, a real metric shows up after using the API, the legislation sear
 citation and its metric reaches Prometheus, Grafana opens with the dashboard and the data source (and requires login),
 and a real alert (taking the API down) reaches Alertmanager. The test job keeps the models and the test index in the
 Actions cache (the models are checked by SHA-256 when loaded) and publishes the evaluation table in the run summary.
-On a push to `main`, and only after every other job passes, a last job publishes the two images the CI tested (the same
-artifacts, not rebuilt) to the GitHub Container Registry as one multi-architecture index. It signs the index keylessly
-with cosign (Sigstore: the certificate names this workflow on `main`), checks the signature, and only then moves the
-`main` tag. That job is the only one with write permissions.
 
 ## License
 
