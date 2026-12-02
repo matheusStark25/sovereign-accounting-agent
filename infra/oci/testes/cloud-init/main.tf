@@ -6,9 +6,9 @@ terraform {
 
 output "cloud_init" {
   value = templatefile("${path.module}/../../cloud-init.yaml.tftpl", {
-    dominio          = "demo.exemplo.dev"
-    imagem           = "ghcr.io/exemplo/sovereign-accounting-agent"
-    identidade_do_ci = "https://github.com/exemplo/sovereign-accounting-agent/.github/workflows/ci.yml@refs/heads/main"
+    dominio          = "demo.example.com"
+    imagem           = "ghcr.io/example/sovereign-accounting-agent"
+    identidade_do_ci = "https://github.com/example/sovereign-accounting-agent/.github/workflows/ci.yml@refs/heads/main"
     regiao           = "us-ashburn-1"
     cofre            = "ocid1.vault.oc1.iad.exemplo"
     disco_de_dados   = "/dev/oracleoci/oraclevdb"

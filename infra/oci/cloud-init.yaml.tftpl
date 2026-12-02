@@ -1,6 +1,12 @@
 #cloud-config
 # Preparação do servidor da demonstração (Ubuntu 24.04, ARM64), gerada pelo Terraform em infra/oci. Roda uma vez, na
-# primeira subida. Nada aqui é segredo: os segredos ficam no OCI Vault e o servidor os lê pela identidade da instância.
+# primeira subida, e para no primeiro erro (o log fica em /var/log/cloud-init-output.log). Nada aqui é segredo: os
+# segredos ficam no OCI Vault e o próprio servidor os lê pela identidade da instância.
+#
+# Caminho da internet até o Caddy: as portas 80 e 443 chegam como porta publicada do Docker (DNAT e cadeia FORWARD). O
+# firewall que vem na imagem da Oracle (só SSH na entrada e REJECT no fim do FORWARD) fica como está: o Docker põe as
+# regras dele antes do REJECT, e nada do servidor escuta no INPUT além do SSH. O CI confere esse caminho contra regras
+# equivalentes às da imagem (infra/oci/testes/firewall.sh).
 
 package_update: true
 package_upgrade: true
@@ -8,6 +14,7 @@ packages:
   - ca-certificates
   - curl
   - gnupg
+  - iptables-persistent
   - jq
   - unattended-upgrades
 
@@ -38,7 +45,9 @@ write_files:
       Unattended-Upgrade::Automatic-Reboot-Time "07:00";
       Unattended-Upgrade::Remove-Unused-Dependencies "true";
 
-  # O Docker guarda imagens e volumes no disco de dados (com backup diário), e não sobe sem ele montado.
+  # O Docker guarda imagens e volumes no disco de dados (com backup diário). Sem o disco montado ele não sobe: o
+  # RequiresMountsFor sozinho não basta, porque sem a linha no fstab não há unidade de montagem para exigir, e o Docker
+  # subiria calado no disco de boot, que não tem backup.
   - path: /etc/docker/daemon.json
     permissions: "0644"
     content: |
@@ -54,6 +63,7 @@ write_files:
     content: |
       [Unit]
       RequiresMountsFor=/var/lib/sovereign
+      AssertPathIsMountPoint=/var/lib/sovereign
 
   # Configuração do agente de implantação (sem segredo).
   - path: /etc/sovereign/implantacao.env
@@ -66,6 +76,21 @@ write_files:
       REGIAO=${regiao}
       COFRE=${cofre}
       OCI_CLI=ghcr.io/oracle/oci-cli:20261111@sha256:2127c2f50ee1353fa78cbf538ab91ffaccc0d02b6d0b4144530cef6ee69709f5
+
+  - path: /usr/local/sbin/sovereign-preparar
+    permissions: "0750"
+    content: |
+      #!/bin/bash
+      # Primeira subida, nesta ordem, parando no primeiro erro: SSH endurecido, disco de dados montado, firewall dos
+      # contêineres gravado e só então o Docker. Sem o disco montado, nada do Docker é instalado nem sobe.
+      set -euo pipefail
+      systemctl restart ssh
+      /usr/local/sbin/sovereign-preparar-disco
+      /usr/local/sbin/sovereign-firewall-conteineres
+      /usr/local/sbin/sovereign-instalar-ferramentas
+      systemctl enable --now docker
+      /usr/local/sbin/sovereign-firewall-conteineres --conferir
+      echo "servidor preparado"
 
   - path: /usr/local/sbin/sovereign-preparar-disco
     permissions: "0750"
@@ -88,12 +113,55 @@ write_files:
       mountpoint -q /var/lib/sovereign || mount /var/lib/sovereign
       mountpoint -q /var/lib/sovereign
 
+  - path: /usr/local/sbin/sovereign-firewall-conteineres
+    permissions: "0750"
+    content: |
+      #!/bin/bash
+      # Firewall dos contêineres. As regras da imagem da Oracle não são tocadas: elas valem para o próprio servidor. Um
+      # contêiner, porém, sai pela cadeia FORWARD e alcançaria o serviço de metadados (169.254.169.254) e, por ele, a
+      # identidade da instância, que lê os segredos do Vault. A cadeia DOCKER-USER, que o Docker processa antes das
+      # regras dele e não apaga, recusa a saída dos contêineres para 169.254.0.0/16, menos o DNS do 169.254.169.254.
+      # Os segredos são lidos pelo próprio servidor (oci-cli com --network host), nunca de dentro da pilha.
+      #   sem argumento: aplica e grava no rules.v4, antes de o Docker existir (o arquivo nunca guarda regras do Docker)
+      #   --aplicar:     só aplica (o CI usa assim, num runner que já tem o Docker)
+      #   --conferir:    falha se a regra que recusa os metadados não estiver no lugar
+      set -euo pipefail
+      modo="--gravar"
+      [ "$#" -gt 0 ] && modo="$1"
+      conferir() {
+        iptables -C DOCKER-USER -d 169.254.0.0/16 -j REJECT --reject-with icmp-port-unreachable
+      }
+      aplicar() {
+        iptables -N DOCKER-USER 2>/dev/null || true
+        iptables -F DOCKER-USER
+        iptables -A DOCKER-USER -d 169.254.169.254/32 -p udp -m udp --dport 53 -j RETURN
+        iptables -A DOCKER-USER -d 169.254.169.254/32 -p tcp -m tcp --dport 53 -j RETURN
+        iptables -A DOCKER-USER -d 169.254.0.0/16 -j REJECT --reject-with icmp-port-unreachable
+        iptables -A DOCKER-USER -j RETURN
+        conferir
+      }
+      case "$modo" in
+        --conferir) conferir ;;
+        --aplicar) aplicar ;;
+        --gravar)
+          if systemctl is-active --quiet docker; then
+            echo "o Docker já está rodando: gravar agora salvaria as regras dele no rules.v4" >&2
+            exit 1
+          fi
+          aplicar
+          netfilter-persistent save
+          ;;
+        *) echo "uso: $0 [--aplicar|--conferir]" >&2; exit 2 ;;
+      esac
+
   - path: /usr/local/sbin/sovereign-instalar-ferramentas
     permissions: "0750"
     content: |
       #!/bin/bash
       # Docker do repositório oficial (chave conferida pela impressão digital) e cosign de versão fixa (SHA-256 conferido).
+      # Só com o disco de dados montado: senão o Docker nasceria no disco de boot.
       set -euo pipefail
+      mountpoint -q /var/lib/sovereign || { echo "o disco de dados não está montado em /var/lib/sovereign" >&2; exit 1; }
       export DEBIAN_FRONTEND=noninteractive
       chave=$(mktemp)
       curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$chave"
@@ -112,7 +180,4 @@ write_files:
       rm -f /tmp/cosign "$chave"
 
 runcmd:
-  - [systemctl, restart, ssh]
-  - [/usr/local/sbin/sovereign-preparar-disco]
-  - [/usr/local/sbin/sovereign-instalar-ferramentas]
-  - [systemctl, enable, --now, docker]
+  - [/usr/local/sbin/sovereign-preparar]

@@ -1,4 +1,6 @@
-# Segredos no OCI Vault, nunca no repositório, no estado do Terraform ou no GitHub.
+# Segredos no OCI Vault, nunca no repositório, no GitHub ou no estado do Terraform. O estado (guardado pelo Resource
+# Manager) só tem o conteúdo "PENDENTE" dos segredos e o e-mail dos alertas, que não é segredo: ele está no segredo
+# alertas-email, na assinatura do Notifications e nos destinatários do orçamento.
 #
 # O Terraform cria só os cofres de cada segredo, com o conteúdo "PENDENTE" e sem nunca sobrescrever (ignore_changes):
 # - os que uma pessoa escolhe ou recebe de outro serviço (senha do administrador, senha do Grafana, chave da Groq e a
@@ -98,6 +100,13 @@ resource "oci_identity_policy" "discos_com_a_chave_mestra" {
   statements = [
     "Allow service blockstorage to use keys in compartment id ${local.compartimento} where target.key.id = '${oci_kms_key.mestra.id}'",
   ]
+}
+
+# Política nova do IAM leva um tempo para valer em toda a região: sem esta espera, o primeiro Apply pode tentar cifrar
+# os discos antes de o armazenamento em bloco ter a permissão e falhar por autorização.
+resource "time_sleep" "politica_dos_discos" {
+  depends_on      = [oci_identity_policy.discos_com_a_chave_mestra]
+  create_duration = "90s"
 }
 
 # Menor permissão: ler os segredos deste cofre e atualizar só o dos gerados (a nova versão é cifrada com a chave mestra,

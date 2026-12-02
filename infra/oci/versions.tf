@@ -9,6 +9,11 @@ terraform {
       source  = "oracle/oci"
       version = "= 9.13.0"
     }
+    # só para esperar a política dos discos propagar (segredos.tf)
+    time = {
+      source  = "hashicorp/time"
+      version = "= 0.14.2"
+    }
   }
 }
 

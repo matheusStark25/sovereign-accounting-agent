@@ -1,6 +1,9 @@
 # Testes da infraestrutura com o provedor da Oracle simulado (terraform test, Terraform 1.7 ou mais novo): nada é criado na
 # nuvem e não precisa de credencial. Cada "run" aplica a configuração na memória e confere o que a pilha promete.
 
+# a espera de 90 s pela política dos discos também é simulada (sem ela, cada "run" esperaria de verdade)
+mock_provider "time" {}
+
 mock_provider "oci" {
   mock_data "oci_identity_availability_domains" {
     defaults = {
@@ -45,8 +48,8 @@ mock_provider "oci" {
 
 variables {
   tenancy_ocid      = "ocid1.tenancy.oc1..teste"
-  dominio           = "demo.exemplo.dev"
-  email_dos_alertas = "alertas@exemplo.dev"
+  dominio           = "demo.example.com"
+  email_dos_alertas = "alertas@example.com"
   chave_ssh_publica = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNvdmVyZWlnbi10ZXN0ZS1jaGF2ZS1wdWJsaWNhLWZhbHNh teste"
 }
 
@@ -190,7 +193,7 @@ run "segredos_so_no_vault_e_servidor_com_a_menor_permissao" {
 
 run "alertas_por_email_fora_e_dentro_do_servidor" {
   assert {
-    condition     = oci_ons_subscription.email.protocol == "EMAIL" && oci_ons_subscription.email.endpoint == "alertas@exemplo.dev"
+    condition     = oci_ons_subscription.email.protocol == "EMAIL" && oci_ons_subscription.email.endpoint == "alertas@example.com"
     error_message = "Os alarmes da Oracle vão para o e-mail informado."
   }
   assert {
@@ -198,16 +201,61 @@ run "alertas_por_email_fora_e_dentro_do_servidor" {
     error_message = "Servidor que para de mandar métrica dispara alarme crítico."
   }
   assert {
-    condition     = strcontains(oci_monitoring_alarm.memoria_perto_da_ociosidade.query, "MemoryUtilization") && strcontains(oci_monitoring_alarm.memoria_perto_da_ociosidade.query, "< 25")
-    error_message = "Memória perto da regra de ociosidade (20%) avisa antes."
+    condition     = strcontains(oci_monitoring_alarm.memoria_perto_da_ociosidade.query, "MemoryUtilization[1d]") && strcontains(oci_monitoring_alarm.memoria_perto_da_ociosidade.query, ".mean() < 21")
+    error_message = "A memória avisa perto da regra de ociosidade (20% em 7 dias): média diária abaixo de 21%, sem tocar todo dia."
   }
   assert {
-    condition     = oci_email_sender.alertas.email_address == "alertas@demo.exemplo.dev" && oci_email_email_domain.dominio.name == "demo.exemplo.dev"
+    condition     = oci_email_sender.alertas.email_address == "alertas@demo.example.com" && oci_email_email_domain.dominio.name == "demo.example.com"
     error_message = "O remetente dos alertas é do domínio da demonstração."
   }
   assert {
     condition     = output.registros_de_dns.a.valor == oci_core_public_ip.servidor.ip_address && output.registros_de_dns.caa.valor == "0 issue \"letsencrypt.org\""
     error_message = "A saída lista os registros de DNS a criar (A e CAA só para o Let's Encrypt)."
+  }
+  assert {
+    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:rp.oracleemaildelivery.com ~all"
+    error_message = "Em Ashburn (Américas), o SPF é o rp.oracleemaildelivery.com da tabela da Oracle."
+  }
+  assert {
+    condition     = output.registros_de_dns.dmarc.nome == "_dmarc.demo.example.com" && output.registros_de_dns.dmarc.valor == "v=DMARC1; p=none"
+    error_message = "A saída traz o DMARC, começando só por observar."
+  }
+  assert {
+    condition     = time_sleep.politica_dos_discos.create_duration == "90s"
+    error_message = "Os discos cifrados esperam a política do armazenamento em bloco propagar."
+  }
+}
+
+run "spf_da_europa" {
+  variables {
+    region = "eu-frankfurt-1"
+  }
+
+  assert {
+    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:eu.rp.oracleemaildelivery.com ~all"
+    error_message = "Na Europa, o SPF é o eu.rp."
+  }
+}
+
+run "spf_da_asia_pacifico" {
+  variables {
+    region = "ap-tokyo-1"
+  }
+
+  assert {
+    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:ap.rp.oracleemaildelivery.com ~all"
+    error_message = "Na Ásia/Pacífico, o SPF é o ap.rp."
+  }
+}
+
+run "spf_de_regiao_fora_da_tabela" {
+  variables {
+    region = "me-dubai-1"
+  }
+
+  assert {
+    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:rp.oracleemaildelivery.com include:ap.rp.oracleemaildelivery.com include:eu.rp.oracleemaildelivery.com ~all"
+    error_message = "Fora das três regiões da tabela, vale o registro de todas as regiões comerciais."
   }
 }
 

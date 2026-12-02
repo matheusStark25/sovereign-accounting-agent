@@ -358,17 +358,46 @@ def test_cloud_init_endurece_o_ssh_e_instala_ferramentas_conferidas():
         assert linha in ssh.splitlines()
     docker = json.loads(arquivos["/etc/docker/daemon.json"]["content"])
     assert docker["data-root"].startswith("/var/lib/sovereign/") and docker["no-new-privileges"] is True
-    assert "RequiresMountsFor=/var/lib/sovereign" in arquivos["/etc/systemd/system/docker.service.d/10-disco-de-dados.conf"]["content"]
+    # o Docker não sobe sem o disco de dados: sem a linha do fstab, o RequiresMountsFor sozinho deixaria passar
+    unidade = arquivos["/etc/systemd/system/docker.service.d/10-disco-de-dados.conf"]["content"].splitlines()
+    assert "RequiresMountsFor=/var/lib/sovereign" in unidade and "AssertPathIsMountPoint=/var/lib/sovereign" in unidade
     ferramentas = arquivos["/usr/local/sbin/sovereign-instalar-ferramentas"]["content"]
     assert "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:" in ferramentas  # a chave do repositório do Docker
     assert re.search(r'echo "[0-9a-f]{64}  /tmp/cosign" \| sha256sum -c', ferramentas)  # cosign de versão fixa
+    assert ferramentas.index("mountpoint -q /var/lib/sovereign") < ferramentas.index("apt-get install")  # sem disco, não instala
     disco = arquivos["/usr/local/sbin/sovereign-preparar-disco"]["content"]
     assert "if ! blkid" in disco and disco.index("if ! blkid") < disco.index("mkfs.ext4")  # só formata disco vazio
     config_da_implantacao = arquivos["/etc/sovereign/implantacao.env"]["content"]
     assert not re.search(r"(?i)(senha|password|secret|token|chave)\s*=", config_da_implantacao)  # sem segredo
     assert re.search(r"^OCI_CLI=ghcr\.io/oracle/oci-cli:\d{8}@sha256:[0-9a-f]{64}$", config_da_implantacao, re.M)
-    passos = [p if isinstance(p, str) else " ".join(p) for p in config["runcmd"]]
-    assert passos.index("/usr/local/sbin/sovereign-preparar-disco") < passos.index("/usr/local/sbin/sovereign-instalar-ferramentas")
+    # um script só, que para no primeiro erro: disco montado, firewall dos contêineres gravado e só então o Docker
+    assert [p if isinstance(p, str) else " ".join(p) for p in config["runcmd"]] == ["/usr/local/sbin/sovereign-preparar"]
+    preparar = arquivos["/usr/local/sbin/sovereign-preparar"]["content"]
+    ordem = ["set -euo pipefail", "sovereign-preparar-disco", "sovereign-firewall-conteineres\n", "sovereign-instalar-ferramentas",
+             "systemctl enable --now docker", "sovereign-firewall-conteineres --conferir"]
+    posicoes = [preparar.index(passo) for passo in ordem]
+    assert posicoes == sorted(posicoes), ordem
+
+
+def test_cloud_init_impede_os_conteineres_de_chegar_aos_metadados_sem_mexer_no_firewall_da_imagem():
+    _, gerado = _cloud_init_gerado()
+    config = yaml.safe_load(gerado)
+    assert "iptables-persistent" in config["packages"]
+    firewall = {a["path"]: a for a in config["write_files"]}["/usr/local/sbin/sovereign-firewall-conteineres"]["content"]
+    regras = [linha.strip() for linha in firewall.splitlines() if linha.strip().startswith("iptables -A DOCKER-USER")]
+    # o DNS do 169.254.169.254 passa; todo o resto de 169.254.0.0/16 (os metadados, a identidade da instância) é recusado
+    assert regras == [
+        "iptables -A DOCKER-USER -d 169.254.169.254/32 -p udp -m udp --dport 53 -j RETURN",
+        "iptables -A DOCKER-USER -d 169.254.169.254/32 -p tcp -m tcp --dport 53 -j RETURN",
+        "iptables -A DOCKER-USER -d 169.254.0.0/16 -j REJECT --reject-with icmp-port-unreachable",
+        "iptables -A DOCKER-USER -j RETURN",
+    ]
+    # só a cadeia dos contêineres: nada de INPUT, OUTPUT ou FORWARD da imagem, nem flush geral
+    assert not re.search(r"iptables (-[AIDF]|--flush) (INPUT|OUTPUT|FORWARD)\b", firewall) and "iptables -F\n" not in firewall
+    # grava no rules.v4 só com o Docker parado (senão salvaria as regras dele), e o --conferir falha se a regra sumir
+    gravar = firewall[firewall.index("--gravar)"):]
+    assert gravar.index("systemctl is-active --quiet docker") < gravar.index("netfilter-persistent save")
+    assert "iptables -C DOCKER-USER -d 169.254.0.0/16 -j REJECT" in firewall
 
 
 def test_scripts_do_cloud_init_passam_no_bash_n(tmp_path):
@@ -386,13 +415,20 @@ def test_scripts_do_cloud_init_passam_no_bash_n(tmp_path):
         r = subprocess.run([bash, "-n", str(arquivo)], capture_output=True, text=True)
         assert r.returncode == 0, (a["path"], r.stderr)
         assert a["content"].splitlines()[1:2] and "set -euo pipefail" in a["content"], a["path"]
+    teste = RAIZ / "infra" / "oci" / "testes" / "firewall.sh"  # o teste do firewall que o CI roda
+    r = subprocess.run([bash, "-n", str(teste)], capture_output=True, text=True)
+    assert r.returncode == 0 and b"\r" not in teste.read_bytes(), r.stderr
 
 
 def test_terraform_sem_estado_sem_credencial_e_com_o_provedor_fixado():
     assert not [p for p in versionados() if p.suffix in (".tfstate", ".tfplan") or ".terraform" in p.parts]
     lock = ler("infra/oci/.terraform.lock.hcl")
-    versao = re.search(r'version\s*=\s*"= ([0-9.]+)"', ler("infra/oci/versions.tf")).group(1)
-    assert f'version     = "{versao}"' in lock and lock.count("zh:") >= 10  # SHA-256 do provedor em todas as plataformas
+    fixados = re.findall(r'source\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"= ([0-9.]+)"', ler("infra/oci/versions.tf"))
+    assert {fonte for fonte, _ in fixados} == {"oracle/oci", "hashicorp/time"}
+    for fonte, versao in fixados:  # cada provedor numa versão exata, com o SHA-256 de todas as plataformas no lock
+        bloco = lock[lock.index(f'provider "registry.terraform.io/{fonte}"'):]
+        bloco = bloco[:bloco.index("\n}\n")]
+        assert f'version     = "{versao}"' in bloco and bloco.count("zh:") >= 5, fonte
     textos = " ".join(p.read_text(encoding="utf-8") for p in (RAIZ / "infra" / "oci").rglob("*.tf"))
     for proibido in ("private_key", "fingerprint", "user_ocid", "auth = \"ApiKey\"", "config_file_profile"):
         assert proibido not in textos, proibido  # o Resource Manager autentica; nenhuma chave da nuvem na configuração
@@ -408,4 +444,10 @@ def test_ci_confere_a_infra_sem_falar_com_a_oracle():
                      "tflint --format compact", "checkov -d . --framework terraform", "cloud-init schema", "shellcheck"):
         assert esperado in passos, esperado
     assert "sha256sum -c" in passos  # as ferramentas baixadas são conferidas
+    # o SHA256SUMS do Terraform vale só com a assinatura da chave da HashiCorp (impressão digital de hashicorp.com/security)
+    assert "C874011F0AB405110D02105534365D9472D7468F" in passos and "VALIDSIG" in passos and "SHA256SUMS.72D7468F.sig" in passos
     assert "plan" not in re.findall(r"terraform-[0-9.]+ (\w+)", passos)  # plano só no Resource Manager, revisado antes do apply
+    # o firewall do cloud-init é testado no runner contra regras equivalentes às da imagem, e é o último passo do job
+    ultimo = infra["steps"][-1]["run"]
+    assert ultimo.startswith("sudo bash testes/firewall.sh") and "sovereign-firewall-conteineres" in ultimo
+    assert "testes/firewall.sh" in passos.split("shellcheck", 1)[1]  # o teste passa no shellcheck também

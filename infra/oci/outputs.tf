@@ -1,5 +1,21 @@
 # O que aparece no fim do Apply: o que falta fazer à mão (DNS e segredos) e como entrar pelo Bastion.
 
+locals {
+  # SPF do Email Delivery pela região que envia, conforme a tabela "Configure SPF" da Oracle: Américas, Ásia/Pacífico e
+  # Europa têm o seu; para as outras regiões comerciais vale o registro que inclui as três.
+  grupo_do_spf = (
+    anytrue([for p in ["us-", "ca-", "sa-", "mx-"] : startswith(var.region, p)]) ? "americas" :
+    startswith(var.region, "ap-") ? "asia_pacifico" :
+    anytrue([for p in ["eu-", "uk-"] : startswith(var.region, p)]) ? "europa" : "todas"
+  )
+  spf = {
+    americas      = "v=spf1 include:rp.oracleemaildelivery.com ~all"
+    asia_pacifico = "v=spf1 include:ap.rp.oracleemaildelivery.com ~all"
+    europa        = "v=spf1 include:eu.rp.oracleemaildelivery.com ~all"
+    todas         = "v=spf1 include:rp.oracleemaildelivery.com include:ap.rp.oracleemaildelivery.com include:eu.rp.oracleemaildelivery.com ~all"
+  }[local.grupo_do_spf]
+}
+
 output "ip_publico" {
   description = "IP reservado do servidor: o registro A do domínio aponta para ele."
   value       = oci_core_public_ip.servidor.ip_address
@@ -10,8 +26,10 @@ output "registros_de_dns" {
   value = {
     a    = { nome = var.dominio, tipo = "A", valor = oci_core_public_ip.servidor.ip_address }
     caa  = { nome = var.dominio, tipo = "CAA", valor = "0 issue \"letsencrypt.org\"" }
-    spf  = { nome = var.dominio, tipo = "TXT", valor = "v=spf1 include:rp.oracleemaildelivery.com ~all" }
+    spf  = { nome = var.dominio, tipo = "TXT", valor = local.spf }
     dkim = { nome = oci_email_dkim.alertas.dns_subdomain_name, tipo = "CNAME", valor = oci_email_dkim.alertas.cname_record_value }
+    # DMARC começa só observando (p=none); depois de ver os alertas chegando assinados, dá para endurecer
+    dmarc = { nome = "_dmarc.${var.dominio}", tipo = "TXT", valor = "v=DMARC1; p=none" }
   }
 }
 

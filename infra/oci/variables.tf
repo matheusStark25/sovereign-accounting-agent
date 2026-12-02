@@ -1,5 +1,5 @@
-# Entradas da pilha. O Resource Manager preenche tenancy_ocid e region sozinho; o resto aparece no formulário
-# (schema.yaml). Nenhuma delas é segredo: senhas e chaves entram direto no Vault, pelo console, e nunca passam por aqui.
+# Entradas da pilha. O Resource Manager preenche tenancy_ocid e region sozinho; o resto aparece no formulário dele. Nenhuma
+# delas é segredo: senhas e chaves entram direto no Vault, pelo console, e nunca passam por aqui.
 
 variable "tenancy_ocid" {
   description = "OCID da tenancy. O Resource Manager preenche."
@@ -18,7 +18,7 @@ variable "region" {
 }
 
 variable "dominio" {
-  description = "Domínio público da demonstração, por exemplo matheusassis.dev (o certificado HTTPS sai para ele)."
+  description = "Domínio público da demonstração, por exemplo demo.example.com (o certificado HTTPS sai para ele)."
   type        = string
 
   validation {

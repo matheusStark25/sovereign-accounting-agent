@@ -17,7 +17,7 @@ resource "oci_core_volume" "dados" {
   kms_key_id          = oci_kms_key.mestra.id # cifrado com a chave mestra do Vault (segredos.tf)
   freeform_tags       = local.etiquetas
 
-  depends_on = [oci_identity_policy.discos_com_a_chave_mestra]
+  depends_on = [time_sleep.politica_dos_discos]
 
   lifecycle {
     precondition {

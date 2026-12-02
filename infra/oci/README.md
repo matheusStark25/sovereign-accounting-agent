@@ -23,6 +23,28 @@ Os segredos nascem com o conteúdo `PENDENTE`. O Terraform nunca os sobrescreve 
 - os aleatórios da aplicação (JWT, HMAC da auditoria, senha do Redis e o par ML-DSA) o próprio servidor gera na
   primeira subida.
 
+O estado do Terraform, guardado pelo Resource Manager, não tem segredo nenhum: só o `PENDENTE` e o e-mail dos alertas.
+O e-mail não é segredo, e aparece no segredo `alertas-email`, na assinatura do Notifications e no orçamento.
+
+## Firewall do servidor
+
+- **O firewall da imagem fica como está.** A imagem da Oracle vem com regras que só deixam entrar o SSH e terminam o
+  `FORWARD` com `REJECT`; o cloud-init não as altera.
+- **80 e 443 pelo Docker.** As portas chegam ao Caddy como porta publicada do Docker (DNAT e `FORWARD`). O Docker põe as
+  regras dele antes do `REJECT` da imagem, e nada do servidor escuta no `INPUT` além do SSH.
+- **Metadados fora do alcance dos contêineres.** Sem isso, um contêiner invadido pegaria a identidade da instância e
+  leria os segredos do Vault. A cadeia `DOCKER-USER` recusa a saída deles para `169.254.0.0/16`, menos o DNS. A regra
+  é gravada no `rules.v4` antes de o Docker existir.
+- **Segredos lidos pelo próprio servidor.** O `oci-cli` roda com `--network host`, nunca de dentro da pilha.
+- **Prova no CI.** O `testes/firewall.sh` monta regras equivalentes às da imagem num runner, com os metadados e um
+  cliente da internet em redes à parte, e confere quatro coisas:
+  - a porta publicada chega de fora;
+  - uma porta do servidor não chega;
+  - um contêiner não alcança os metadados, e o servidor alcança;
+  - a saída dos contêineres para a internet continua.
+- **Prova no servidor.** O mesmo vale na primeira subida: o `sovereign-preparar` para se a regra não estiver no lugar
+  depois que o Docker sobe.
+
 ## Como aplicar
 
 1. **Chave SSH** (no seu computador; a privada nunca sai dele):
@@ -37,8 +59,11 @@ Os segredos nascem com o conteúdo `PENDENTE`. O Terraform nunca os sobrescreve 
    - Escolha *My configuration*, envie o `sovereign-infra.zip` e use o Terraform 1.5.x.
    - Preencha `dominio`, `email_dos_alertas` e `chave_ssh_publica` (o conteúdo do `sovereign-oci.pub`).
 4. **Plan**: baixe o log do plano e mande para a revisão. O **Apply** só roda depois do OK.
+   - Ele espera 90 s depois de criar a política dos discos (`time_sleep`), porque política nova do IAM demora a valer.
+   - Se mesmo assim a criação de um disco falhar por autorização, rode o Apply de novo.
 5. **Depois do Apply**, nesta ordem:
-   - crie no DNS do domínio os registros da saída `registros_de_dns`: A, CAA, SPF e DKIM;
+   - crie no DNS do domínio os registros da saída `registros_de_dns`: A, CAA, SPF (o da região de envio, pela tabela da
+     Oracle), DKIM e DMARC (`p=none`, só observando no começo);
    - confirme o e-mail que o Notifications manda (sem o clique, o alarme não chega);
    - gere a credencial SMTP em *Identity → My profile → SMTP credentials* e guarde o usuário e a senha nos segredos
      `smtp-usuario` e `smtp-senha`;
@@ -86,3 +111,6 @@ O `testes/infra.tftest.hcl` aplica a configuração com o provedor da Oracle sim
 - os alarmes e as entradas inválidas recusadas.
 
 O CI também gera o cloud-init (`testes/cloud-init`) e o confere com o esquema oficial do cloud-init e com o shellcheck.
+Depois, roda o script de firewall dele no `testes/firewall.sh`. O Terraform e o tflint que o CI baixa são conferidos:
+- o Terraform pela assinatura da HashiCorp (chave `C874 011F 0AB4 0511 0D02 1055 3436 5D94 72D7 468F`) e pelo SHA-256;
+- o tflint pelo SHA-256 fixado no workflow.

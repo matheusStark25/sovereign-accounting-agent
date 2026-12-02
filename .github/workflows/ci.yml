@@ -350,13 +350,21 @@ jobs:
         with:
           path: .cache-terraform
           key: terraform-${{ hashFiles('infra/oci/.terraform.lock.hcl') }}
-      - name: Terraform 1.5.7 e 1.17.2 e tflint 0.66.0, conferidos pelo SHA-256 publicado
+      - name: Terraform 1.5.7 e 1.17.2 (assinatura da HashiCorp e SHA-256) e tflint 0.66.0 (SHA-256 fixado)
         run: |
           mkdir -p "$TF_PLUGIN_CACHE_DIR" "$HOME/bin"
           cd "$RUNNER_TEMP"
+          # a chave que assina os SHA256SUMS, conferida pela impressão digital publicada em hashicorp.com/security
+          chave=C874011F0AB405110D02105534365D9472D7468F
+          curl -fsSL https://www.hashicorp.com/.well-known/pgp-key.txt | gpg --batch --quiet --import
+          gpg --batch --with-colons --fingerprint 72D7468F | grep -qx "fpr:::::::::${chave}:"
           for v in 1.5.7 1.17.2; do
             curl -fsSLO "https://releases.hashicorp.com/terraform/${v}/terraform_${v}_SHA256SUMS"
+            curl -fsSLO "https://releases.hashicorp.com/terraform/${v}/terraform_${v}_SHA256SUMS.72D7468F.sig"
             curl -fsSLO "https://releases.hashicorp.com/terraform/${v}/terraform_${v}_linux_amd64.zip"
+            # assinatura válida feita por uma subchave da chave principal acima (o último campo do VALIDSIG)
+            gpg --batch --status-fd 1 --verify "terraform_${v}_SHA256SUMS.72D7468F.sig" "terraform_${v}_SHA256SUMS" 2>/dev/null \
+              | grep -q "^\[GNUPG:\] VALIDSIG .* ${chave}$"
             grep " terraform_${v}_linux_amd64.zip$" "terraform_${v}_SHA256SUMS" | sha256sum -c -
             unzip -oq "terraform_${v}_linux_amd64.zip" -d "tf${v}"
             install "tf${v}/terraform" "$HOME/bin/terraform-${v}"
@@ -404,4 +412,7 @@ jobs:
               (pathlib.Path(sys.argv[2]) / pathlib.Path(a["path"]).name).write_text(a["content"], encoding="utf-8")
               print(a["path"])
           EOF
-          shellcheck --severity=style "$RUNNER_TEMP"/scripts/*
+          shellcheck --severity=style "$RUNNER_TEMP"/scripts/* "$GITHUB_WORKSPACE/infra/oci/testes/firewall.sh"
+      - name: O firewall do servidor contra regras equivalentes às da imagem da Oracle (Caddy alcançável, metadados não)
+        # por último: o teste deixa no runner o firewall da imagem (só SSH entra), e nada depois dele precisa receber conexão
+        run: sudo bash testes/firewall.sh "$RUNNER_TEMP/scripts/sovereign-firewall-conteineres"

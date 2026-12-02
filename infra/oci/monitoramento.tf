@@ -37,19 +37,21 @@ resource "oci_monitoring_alarm" "servidor_parado" {
   freeform_tags                = local.etiquetas
 }
 
+# Perto da regra (20% durante 7 dias), e não acima dela: um alarme que toca todo dia vira ruído e esconde o que importa.
+# O limiar é revisto depois de medir a memória real da pilha no A1.
 resource "oci_monitoring_alarm" "memoria_perto_da_ociosidade" {
   compartment_id               = local.compartimento
   metric_compartment_id        = local.compartimento
   display_name                 = "${local.nome}-memoria-perto-da-regra-de-ociosidade"
   namespace                    = "oci_computeagent"
-  query                        = "MemoryUtilization[1h]{resourceId = \"${oci_core_instance.servidor.id}\"}.mean() < 25"
+  query                        = "MemoryUtilization[1d]{resourceId = \"${oci_core_instance.servidor.id}\"}.mean() < 21"
   severity                     = "WARNING"
   pending_duration             = "PT1H"
   repeat_notification_duration = "P1D"
   destinations                 = [oci_ons_notification_topic.alertas.id]
   is_enabled                   = true
   message_format               = "ONS_OPTIMIZED"
-  body                         = "A memória do servidor ficou abaixo de 25% por uma hora. A Oracle pode recuperar um A1 que passe 7 dias com CPU, rede e memória abaixo de 20%: confira se a pilha está no ar."
+  body                         = "A memória média do servidor no último dia ficou abaixo de 21%. A Oracle pode recuperar um A1 que passe 7 dias com CPU (percentil 95), rede e memória abaixo de 20%: confira se a pilha está no ar."
   freeform_tags                = local.etiquetas
 }
 

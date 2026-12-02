@@ -61,10 +61,17 @@ contabil_agente/uploads/
 contabil_agente/data/*
 !contabil_agente/data/.gitkeep
 
-# Terraform (o .terraform.lock.hcl é versionado; estado e plano nunca: o estado fica no Resource Manager da Oracle)
+# Terraform (o .terraform.lock.hcl é versionado; estado e plano nunca: o estado fica no Resource Manager da Oracle).
+# Variáveis locais (um .tfvars com o e-mail dos alertas, por exemplo) e arquivos de sobreposição também nunca sobem.
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
 .terraform.tfstate.lock.info
 crash.log
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json

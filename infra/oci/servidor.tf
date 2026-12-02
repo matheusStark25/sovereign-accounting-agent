@@ -1,6 +1,12 @@
-# O servidor: um Ampere A1 (ARM64) de 2 OCPU e 12 GB com Ubuntu 24.04, que roda a pilha do docker compose atrás do Caddy.
-# O cloud-init só prepara a máquina (disco de dados, Docker, firewall, SSH endurecido, cosign e o agente de implantação);
-# o que roda vem da imagem assinada pelo CI, puxada pelo próprio servidor (sem credencial da nuvem no GitHub).
+# O servidor: um Ampere A1 (ARM64) de 2 OCPU e 12 GB com Ubuntu 24.04, que vai rodar a pilha do docker compose atrás do
+# Caddy. O cloud-init prepara a máquina na primeira subida e para no primeiro erro:
+# - SSH só por chave;
+# - disco de dados montado (o Docker não sobe sem ele);
+# - a regra que impede os contêineres de alcançar o serviço de metadados;
+# - o Docker e o cosign.
+# O firewall que vem na imagem fica como está: as portas 80 e 443 chegam ao Caddy como porta publicada do Docker. O
+# agente que implanta a imagem assinada pelo CI, puxada pelo próprio servidor (sem credencial da nuvem no GitHub), entra
+# na etapa seguinte.
 
 data "oci_core_images" "ubuntu" {
   compartment_id           = var.tenancy_ocid
@@ -92,7 +98,7 @@ resource "oci_core_instance" "servidor" {
     }
   }
 
-  depends_on = [oci_limits_quota.so_o_gratis, oci_identity_policy.discos_com_a_chave_mestra]
+  depends_on = [oci_limits_quota.so_o_gratis, time_sleep.politica_dos_discos]
 }
 
 data "oci_core_vnic_attachments" "servidor" {
