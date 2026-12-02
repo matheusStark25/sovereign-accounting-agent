@@ -19,6 +19,31 @@ RAIZ = Path(__file__).resolve().parents[2]
 _CODIGO_DO_INDICE = ("planalto.py", "corpus.py", "divisao.py", "texto.py", "embeddings.py", "indice.py", "indexacao.py")
 
 
+def anunciar(config, linha: str) -> None:
+    """Escreve ``linha`` sozinha numa linha do stdout de verdade, para o GitHub Actions ler comandos como ``::notice``.
+
+    O GitHub só lê o comando no começo da linha, e a anotação do portão da busca nunca apareceu por dois motivos juntos:
+    - no modo ``-q`` (o do pytest.ini), o ``write_line`` do terminal não quebra a linha dos pontos de progresso;
+    - de dentro de uma fixture, a captura por descritor prende o que é escrito; o aviso só escapava porque ficava no
+      buffer e saía depois, colado nos pontos (``....::notice ...``, no log do CI 46984140147).
+    Aqui a captura fica suspensa durante a escrita, e a quebra de linha vem antes, sempre.
+    """
+    terminal = config.pluginmanager.get_plugin("terminalreporter")
+    captura = config.pluginmanager.get_plugin("capturemanager")
+
+    def escrever() -> None:
+        if terminal is None:
+            print(f"\n{linha}", flush=True)
+        else:
+            terminal.write(f"\n{linha}\n", flush=True)
+
+    if captura is None:
+        escrever()
+        return
+    with captura.global_and_fixture_disabled():
+        escrever()
+
+
 def pasta_de_cache() -> Path:
     bruto = (os.environ.get("RAG_TESTE_CACHE") or "").strip()
     return Path(bruto) if bruto else Path.home() / ".cache" / "sovereign-accounting-agent" / "indices-de-teste"

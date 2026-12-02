@@ -18,6 +18,9 @@ anotação dizem em qual processador foram medidas.
 import hashlib
 import os
 import platform
+import subprocess
+import sys
+import textwrap
 from fractions import Fraction
 
 import pytest
@@ -25,6 +28,7 @@ import pytest
 from contabil_agente.rag import avaliacao
 from contabil_agente.rag.busca import MODO_PADRAO, MODOS
 from contabil_agente.rag.corpus import carregar_corpus
+from contabil_agente.tests import rag_comum
 
 # Medido em 26/11/2026 (protocolo de 3 voltas, Ryzen 3 3200G parado), modo padrão (híbrido + reclassificação):
 # - calibração: recall@5 65/72, MRR@10 0,725; 10 de 14 fora do corpus recusadas; 66 de 72 com trecho; artigo certo chega
@@ -59,12 +63,8 @@ def resultados(request, base_legislacao, conjunto, perguntas):
         aviso = (f"::notice title=Busca na legislação ({conjunto} em {platform.machine()})::recall@5 {padrao.recall[5]:.2f} "
                  f"({_quantas(padrao.recall[5], padrao.perguntas)} de {padrao.perguntas}), MRR@10 {padrao.mrr:.3f}, "
                  f"p50 {padrao.latencia_ms_p50:.0f} ms, p95 {padrao.latencia_ms_p95:.0f} ms")
-        # pelo terminal do pytest, e não por print: o print fica preso na captura e só aparecia quando um teste falhava
-        terminal = request.config.pluginmanager.get_plugin("terminalreporter")
-        if terminal is not None:
-            terminal.write_line(aviso)
-        else:
-            print(aviso)
+        # numa linha só dela: no modo -q, o write_line saía colado nos pontos de progresso e o GitHub não lia o comando
+        rag_comum.anunciar(request.config, aviso)
     return medidos
 
 
@@ -136,6 +136,35 @@ def test_cada_etapa_paga_o_que_custa_na_calibracao(conjunto, resultados):
     hibrido, final = resultados["hibrido"], resultados[MODO_PADRAO]
     assert final.recall[5] > hibrido.recall[5] and final.mrr > hibrido.mrr
     assert hibrido.recall[20] >= resultados["vetor"].recall[20]
+
+
+def test_o_aviso_do_portao_sai_numa_linha_so_dele_depois_dos_pontos_de_progresso(tmp_path):
+    """O ``::notice`` só vira anotação se começar a linha. Um pytest de dentro, em ``-q`` como o do CI, roda dois testes
+    antes (os pontos de progresso) e depois a fixture que anuncia. A linha tem de sair inteira. Antes do conserto ela saía
+    colada nos pontos (``..::notice``), como no log do CI 46984140147."""
+    teste = tmp_path / "test_aviso.py"
+    teste.write_text(textwrap.dedent('''
+        import pytest
+        from contabil_agente.tests.rag_comum import anunciar
+
+        def test_antes_1():
+            pass
+
+        def test_antes_2():
+            pass
+
+        @pytest.fixture(scope="module")
+        def tabela(request):
+            anunciar(request.config, "::notice title=Busca (teste em x86_64)::recall@5 0.90 (65 de 72)")
+            return 1
+
+        def test_passa(tabela):
+            assert tabela == 1
+    '''), encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(teste)],
+                       cwd=rag_comum.RAIZ, capture_output=True, text=True, timeout=180)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "::notice title=Busca (teste em x86_64)::recall@5 0.90 (65 de 72)" in r.stdout.splitlines(), r.stdout
 
 
 def test_percentil_interpolado():
