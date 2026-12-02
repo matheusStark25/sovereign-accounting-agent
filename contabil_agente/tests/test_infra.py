@@ -291,10 +291,27 @@ def test_ci_constroi_a_imagem_nativa_em_amd64_e_arm64_e_busca_dentro_de_cada_uma
     construir = next(p for p in passos if "buildx build" in p)
     assert '--platform "linux/${{ matrix.arquitetura }}"' in construir and "--load" in construir
     juntos = " ".join(passos)
-    assert "{{.Architecture}}" in juntos and "model_qint8_arm64.onnx" in juntos and "model_quint8_avx2.onnx" in juntos
+    from contabil_agente.rag import modelos
+
+    # as duas arquiteturas carregam os mesmos arquivos medidos (conferidos pelo SHA-256 dentro da imagem); nenhuma variante
+    assert "{{.Architecture}}" in juntos and modelos.EMBEDDINGS.onnx.sha256 in juntos and modelos.RECLASSIFICADOR.onnx.sha256 in juntos
+    assert "qint8" not in texto and modelos.RECLASSIFICADOR.onnx.caminho == "onnx/model_quint8_avx2.onnx"
     assert "consultar-legislacao" in juntos and "CLT, art\\. 130" in juntos  # a busca roda dentro da imagem de cada arquitetura
     assert "trivy image" in juntos and "/health" in juntos
     assert "qemu" not in texto.lower()  # nada emulado: a medida e o índice da imagem são do processador de verdade
+
+
+def test_ci_roda_a_suite_e_o_portao_da_busca_nas_duas_arquiteturas_com_cache_separado():
+    testes = yaml.safe_load(ler(".github/workflows/ci.yml"))["jobs"]["testes"]
+    pernas = {(m["arquitetura"], m["maquina"]) for m in testes["strategy"]["matrix"]["include"]}
+    assert pernas == {("amd64", "ubuntu-latest"), ("arm64", "ubuntu-24.04-arm")} and testes["runs-on"] == "${{ matrix.maquina }}"
+    assert testes["strategy"]["fail-fast"] is False
+    cache = next(p for p in testes["steps"] if "actions/cache" in str(p.get("uses", "")))
+    # o índice de teste é feito com os embeddings de cada processador: o ARM não pode restaurar o índice do x86
+    assert cache["with"]["key"].startswith("rag-${{ runner.arch }}-") and cache["with"]["restore-keys"] == "rag-${{ runner.arch }}-"
+    assert any("pytest" in str(p.get("run", "")) for p in testes["steps"])  # a suíte inteira, com o test_rag_avaliacao.py
+    portao = ler("contabil_agente/tests/test_rag_avaliacao.py")
+    assert "{platform.machine()}" in portao.split("GITHUB_STEP_SUMMARY", 1)[1]  # a tabela e a anotação dizem o processador
 
 
 def test_ci_guarda_os_modelos_em_cache_e_confere_a_busca_dentro_da_imagem():

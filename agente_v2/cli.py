@@ -341,15 +341,17 @@ def _log_da_legislacao() -> None:
 
 
 def baixar_modelos(args: argparse.Namespace) -> int:
-    """Baixa (se faltar) e confere pelo SHA-256 os dois modelos da busca na legislação, na variante deste processador."""
-    from contabil_agente.rag.modelos import ErroDeModelo, arquitetura, garantir, modelos_da_maquina, pasta_de_modelos
+    """Baixa (se faltar) e confere pelo SHA-256 os dois modelos da busca na legislação (os mesmos arquivos em todo processador)."""
+    import platform
+
+    from contabil_agente.rag.modelos import MODELOS, ErroDeModelo, garantir, pasta_de_modelos
 
     _log_da_legislacao()
     try:
-        for modelo in modelos_da_maquina():
+        for modelo in MODELOS:
             onnx, tokenizador = garantir(modelo, pasta_de_modelos())
-            print(json.dumps({"modelo": modelo.repositorio, "revisao": modelo.revisao, "arquitetura": arquitetura(),
-                              "onnx": str(onnx), "sha256": modelo.onnx.sha256, "conferido": "sha256"}, ensure_ascii=False))
+            print(json.dumps({"modelo": modelo.repositorio, "revisao": modelo.revisao, "onnx": str(onnx), "sha256": modelo.onnx.sha256,
+                              "conferido": "sha256", "maquina": platform.machine()}, ensure_ascii=False))
     except ErroDeModelo as exc:
         print(str(exc), file=sys.stderr)
         return 1

@@ -186,9 +186,10 @@ servidor: construir o índice e buscar nele não mandam nada para nenhum provedo
    Os embeddings vêm do `intfloat/multilingual-e5-small` (MIT, 384 dimensões; a versão ONNX de
    `Xenova/multilingual-e5-small`) e a reclassificação do `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (Apache-2.0,
    treinado no mMARCO, que inclui português). Os dois são modelos ONNX quantizados em int8, rodando na CPU, sem PyTorch,
-   fixados por commit e conferidos pelo SHA-256 no download e de novo ao carregar. O reclassificador usa a versão que o
-   mesmo commit publica para cada família de processador: pesos uint8 no x86-64 (sem saturação nos processadores que só
-   têm AVX2) e int8 no ARM64. Cada texto é codificado sozinho, porque
+   fixados por commit e conferidos pelo SHA-256 no download e de novo ao carregar. Os mesmos dois arquivos rodam em todo
+   processador, inclusive no servidor ARM64 da demonstração: o reclassificador multiplica uint8 por uint8, o que não
+   satura nos processadores que só têm AVX2 e dá contas inteiras exatas no ARM; entre máquinas, muda só o arredondamento
+   em ponto flutuante. Cada texto é codificado sozinho, porque
    na quantização dinâmica o lote mudaria o resultado. O mesmo corpus com o mesmo modelo dá o mesmo identificador de
    índice, e reconstruir na mesma máquina dá vetores idênticos bit a bit (testado). A imagem Docker já sai com os modelos e
    o índice: ela busca sem internet.
@@ -301,7 +302,8 @@ Calibração (72 + 14):
 - O portão de qualidade ([`test_rag_avaliacao.py`](contabil_agente/tests/test_rag_avaliacao.py)) reprova o build se o
   recall@5, o MRR ou a abstenção do modo padrão caírem mais de duas perguntas abaixo do medido em qualquer um dos
   conjuntos: uma pergunta de folga e uma pelo processador. Os modelos em int8 arredondam um pouco diferente em outra CPU,
-  e no runner do GitHub o padrão deu 19 de 24 no teste separado (MRR 0,67), em vez de 20 (0,68).
+  e no runner do GitHub o padrão deu 19 de 24 no teste separado (MRR 0,67), em vez de 20 (0,68). O portão roda nas duas
+  arquiteturas (x86-64 e ARM64), com os mesmos pisos.
 
 ## Começando
 
@@ -655,9 +657,10 @@ documentação e schema desligados em produção), LGPD, governança, criptograf
 (ML-KEM-768 e ML-DSA-65, do pacote `cryptography`) é conferida a cada execução contra duas implementações
 independentes (`kyber-py` e `dilithium-py`, só nos testes). Os testes de IA ao vivo
 (`contabil_agente/tests/test_ia_ao_vivo.py`) rodam quando há chave em `.env.teste` (verificados com a Groq, inclusive
-a tentativa de prompt injection contra o modelo de verdade). O CI (`.github/workflows/ci.yml`) roda lint, testes,
-`pip-audit`, `bandit`, `gitleaks`, a construção da imagem em máquinas nativas amd64 e arm64 (cada imagem faz uma busca na
-legislação, com a citação conferida, e passa pelo `trivy`) e a **pilha completa** do `docker-compose.yml` (API, worker, Redis com senha
+a tentativa de prompt injection contra o modelo de verdade). O CI (`.github/workflows/ci.yml`) roda lint, os testes (em
+máquinas nativas amd64 e arm64, com o portão de qualidade da busca), `pip-audit`, `bandit`, `gitleaks`, a construção da
+imagem em máquinas nativas amd64 e arm64 (cada imagem carrega os mesmos dois modelos, faz uma busca na legislação, com a
+citação conferida, e passa pelo `trivy`) e a **pilha completa** do `docker-compose.yml` (API, worker, Redis com senha
 e nginx): confere o `/health` pelo TLS, o `/metrics` fechado na porta pública, a porta 8443 recusando quem não
 tem certificado de cliente (mTLS), o login com uma rota protegida e o worker falando com o Redis. Outro job sobe a observabilidade: o Prometheus enxerga a API e carrega as 9 regras sem erro, uma métrica real aparece depois de usar a API, a busca na legislação dentro da imagem responde com a citação e a métrica dela chega ao Prometheus, o Grafana abre com o painel e a fonte de dados (e exige login), e um alerta de verdade (derrubar a API) chega ao Alertmanager. O job de testes guarda os modelos e o índice de teste no cache do Actions (os modelos são conferidos pelo SHA-256 ao carregar) e publica a tabela da avaliação no resumo da execução.
 

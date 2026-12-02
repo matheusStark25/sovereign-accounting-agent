@@ -10,11 +10,14 @@ Os pisos ficam ``FOLGA`` (2) perguntas abaixo do medido em cada conjunto: uma de
 int8 arredondam um pouco diferente em outra CPU, e quase empates trocam de lugar: no runner do GitHub (CI 45917631281, em
 27/11/2026), o padrão deu 19 de 24 no separado e MRR 0,67, contra 20 e 0,684 na máquina do autor. Com uma pergunta só de
 folga, o CI ficava exatamente no piso. Os pisos comparam contagens inteiras, nunca o float da fração (ver ``_quantas``).
-No GitHub Actions, as duas tabelas vão para o resumo da execução e viram uma anotação pública, passe ou falhe o teste.
+No GitHub Actions, as duas tabelas vão para o resumo da execução e viram uma anotação pública, passe ou falhe o teste. O
+portão roda nas duas arquiteturas (x86_64 e aarch64, a do servidor da demonstração), com os mesmos pisos, e a tabela e a
+anotação dizem em qual processador foram medidas.
 """
 
 import hashlib
 import os
+import platform
 from fractions import Fraction
 
 import pytest
@@ -51,9 +54,9 @@ def resultados(request, base_legislacao, conjunto, perguntas):
     resumo = os.environ.get("GITHUB_STEP_SUMMARY")
     if resumo:
         with open(resumo, "a", encoding="utf-8") as f:
-            f.write(f"### Busca na legislação: {avaliacao.TITULOS[conjunto]}\n\n{avaliacao.tabela_markdown(medidos)}\n\n")
+            f.write(f"### Busca na legislação: {avaliacao.TITULOS[conjunto]} ({platform.machine()})\n\n{avaliacao.tabela_markdown(medidos)}\n\n")
         padrao = medidos[MODO_PADRAO]
-        aviso = (f"::notice title=Busca na legislação ({conjunto})::recall@5 {padrao.recall[5]:.2f} "
+        aviso = (f"::notice title=Busca na legislação ({conjunto} em {platform.machine()})::recall@5 {padrao.recall[5]:.2f} "
                  f"({_quantas(padrao.recall[5], padrao.perguntas)} de {padrao.perguntas}), MRR@10 {padrao.mrr:.3f}, "
                  f"p50 {padrao.latencia_ms_p50:.0f} ms, p95 {padrao.latencia_ms_p95:.0f} ms")
         # pelo terminal do pytest, e não por print: o print fica preso na captura e só aparecia quando um teste falhava
