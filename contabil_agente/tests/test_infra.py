@@ -657,6 +657,22 @@ def test_e2e_usa_o_firewall_que_o_cloud_init_grava_e_confere_o_que_a_pilha_prome
 
 
 
+# ----------------------------------------------------------------------------- vigia externo da demonstração
+def test_vigia_externo_confere_o_health_e_o_certificado_sem_segredo_nem_permissao():
+    texto = ler(".github/workflows/vigia.yml")
+    vigia = yaml.safe_load(texto)
+    gatilhos = vigia.get("on", vigia.get(True))  # o YAML 1.1 lê a chave "on" como True
+    assert [g["cron"] for g in gatilhos["schedule"]] == ["7,22,37,52 * * * *"] and "workflow_dispatch" in gatilhos
+    assert vigia["permissions"] == {} and "secrets." not in texto and "actions/checkout" not in texto
+    job = vigia["jobs"]["health"]
+    assert job["if"] == "vars.URL_DA_DEMO != ''"  # sem o endereço configurado, nem roda
+    passo = job["steps"][0]
+    assert passo["env"]["URL"] == "${{ vars.URL_DA_DEMO }}" and "${{" not in passo["run"]  # a variável entra pelo ambiente
+    assert '"$URL/health"' in passo["run"] and "-checkend $((14 * 24 * 3600))" in passo["run"]
+    for leia_me in ("README.md", "README.pt-BR.md"):  # o aviso dos 60 dias sem atividade
+        assert "`vigia.yml`" in ler(leia_me) and "60" in ler(leia_me).split("`vigia.yml`", 1)[1][:600], leia_me
+
+
 # ----------------------------------------------------------------------------- publicação no GHCR (imagem assinada)
 def test_publicacao_so_em_push_na_main_depois_de_tudo_verde_com_permissao_so_no_job_que_publica():
     ci = yaml.safe_load(ler(".github/workflows/ci.yml"))

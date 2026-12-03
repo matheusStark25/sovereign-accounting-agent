@@ -686,6 +686,10 @@ On a push to `main`, and only after every other job passes, a last job publishes
 artifacts, not rebuilt) to the GitHub Container Registry as one multi-architecture index. It signs the index keylessly
 with cosign (Sigstore: the certificate names this workflow on `main`), checks the signature, and only then moves the
 `main` tag. That job is the only one with write permissions.
+A separate workflow (`vigia.yml`) checks the public demo from outside every 15 minutes: `/health` must answer `ok` over
+HTTPS and the certificate must have more than 14 days left; when it fails, GitHub sends an email. The address comes from
+the repository variable `URL_DA_DEMO`. GitHub disables scheduled workflows after 60 days without activity in the
+repository; a commit, or re-enabling the workflow in the Actions tab, turns it back on.
 
 ## License
 

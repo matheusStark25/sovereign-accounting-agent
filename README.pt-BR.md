@@ -670,6 +670,10 @@ Num push na `main`, e só depois de todos os outros jobs passarem, um último jo
 duas imagens que o CI testou (os mesmos artefatos, sem construir de novo), num índice multiarquitetura. Ele assina o índice
 sem chave guardada, com o cosign (Sigstore: o certificado diz que foi este workflow, na `main`), confere a assinatura e
 só então move a tag `main`. É o único job com permissão de escrita.
+Um workflow à parte (`vigia.yml`) confere a demonstração pública de fora, a cada 15 minutos: o `/health` precisa
+responder `ok` pelo HTTPS, e o certificado precisa ter mais de 14 dias de validade; quando falha, o GitHub manda e-mail.
+O endereço vem da variável do repositório `URL_DA_DEMO`. O GitHub desliga workflows agendados depois de 60 dias sem
+atividade no repositório; um commit, ou reativar o workflow na aba Actions, liga de novo.
 
 ## Licença
 

@@ -1,0 +1,43 @@
+name: Vigia da demonstração
+
+# Monitor externo do endereço público, de fora da Oracle: a cada 15 minutos, o /health precisa responder "ok" pelo HTTPS,
+# com certificado válido, e o certificado precisa ter mais de 14 dias pela frente (o Caddy renova com uns 30 dias de
+# folga; menos de 14 quer dizer que a renovação falhou). Quando falha, o GitHub manda e-mail para quem mexeu por último no
+# agendamento abaixo. O endereço vem da variável do repositório URL_DA_DEMO (Settings → Secrets and variables → Actions →
+# Variables), por exemplo https://sovereign-demo.duckdns.org; sem ela, o job nem roda. Não usa segredo nem permissão.
+# O GitHub desliga workflows agendados depois de 60 dias sem atividade no repositório: um commit, ou reativar o workflow
+# na aba Actions, liga de novo.
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    if: vars.URL_DA_DEMO != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: O /health responde ok pelo HTTPS, e o certificado vale por mais 14 dias
+        env:
+          URL: ${{ vars.URL_DA_DEMO }}
+        run: |
+          set -euo pipefail
+          [[ "$URL" =~ ^https://[a-z0-9.-]+$ ]] || { echo "::error::URL_DA_DEMO precisa ser https://<domínio>, sem barra no fim"; exit 1; }
+          ok=0
+          for tentativa in 1 2 3; do  # três tentativas, 20 s entre elas: um soluço da rede não vira e-mail
+            if curl -fsS --max-time 20 "$URL/health" | python3 -c "import json, sys; assert json.load(sys.stdin)['status'] == 'ok'"; then
+              ok=1
+              break
+            fi
+            echo "tentativa $tentativa falhou"
+            sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "::error title=demonstração fora do ar::$URL/health não respondeu ok em 3 tentativas"; exit 1; }
+          host="${URL#https://}"
+          echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null | openssl x509 -noout -checkend $((14 * 24 * 3600)) \
+            || { echo "::error title=certificado perto de vencer::o certificado de $host vence em menos de 14 dias"; exit 1; }
+          echo "$URL no ar, certificado válido por mais de 14 dias"

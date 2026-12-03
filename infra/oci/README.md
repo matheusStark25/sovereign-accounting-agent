@@ -80,6 +80,8 @@ O e-mail não é segredo, e aparece na assinatura do Notifications e no orçamen
    pacote `sovereign-accounting-agent` no GitHub Container Registry. Em *GitHub → Packages → sovereign-accounting-agent →
    Package settings → Change visibility*, deixe-o público. O servidor puxa a imagem sem credencial nenhuma; o que garante
    a origem é a assinatura, conferida pelo próprio servidor (só o workflow do CI na `main` pode ter assinado).
+7. **Vigia externo**: em *GitHub → Settings → Secrets and variables → Actions → Variables*, crie `URL_DA_DEMO` com
+   `https://<seu-subdomínio>.duckdns.org`. O `vigia.yml` passa a conferir o `/health` e o certificado a cada 15 minutos.
 
 **Out of host capacity**: falta vaga de A1 naquele data center. Troque `dominio_de_disponibilidade` (1, 2 ou 3) e aplique
 de novo. A cota vai junto.
