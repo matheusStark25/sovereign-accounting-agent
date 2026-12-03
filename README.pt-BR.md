@@ -666,6 +666,10 @@ imagem em máquinas nativas amd64 e arm64 (cada imagem carrega os mesmos dois mo
 citação conferida, e passa pelo `trivy`) e a **pilha completa** do `docker-compose.yml` (API, worker, Redis com senha
 e nginx): confere o `/health` pelo TLS, o `/metrics` fechado na porta pública, a porta 8443 recusando quem não
 tem certificado de cliente (mTLS), o login com uma rota protegida e o worker falando com o Redis. Outro job sobe a observabilidade: o Prometheus enxerga a API e carrega as 9 regras sem erro, uma métrica real aparece depois de usar a API, a busca na legislação dentro da imagem responde com a citação e a métrica dela chega ao Prometheus, o Grafana abre com o painel e a fonte de dados (e exige login), e um alerta de verdade (derrubar a API) chega ao Alertmanager. O job de testes guarda os modelos e o índice de teste no cache do Actions (os modelos são conferidos pelo SHA-256 ao carregar) e publica a tabela da avaliação no resumo da execução.
+Num push na `main`, e só depois de todos os outros jobs passarem, um último job publica no GitHub Container Registry as
+duas imagens que o CI testou (os mesmos artefatos, sem construir de novo), num índice multiarquitetura. Ele assina o índice
+sem chave guardada, com o cosign (Sigstore: o certificado diz que foi este workflow, na `main`), confere a assinatura e
+só então move a tag `main`. É o único job com permissão de escrita.
 
 ## Licença
 
