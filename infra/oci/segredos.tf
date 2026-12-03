@@ -1,10 +1,10 @@
 # Segredos no OCI Vault, nunca no repositório, no GitHub ou no estado do Terraform. O estado (guardado pelo Resource
-# Manager) só tem o conteúdo "PENDENTE" dos segredos e o e-mail dos alertas, que não é segredo: ele está no segredo
-# alertas-email, na assinatura do Notifications e nos destinatários do orçamento.
+# Manager) só tem o conteúdo "PENDENTE" dos segredos e o e-mail dos alertas, que não é segredo: ele está na assinatura do
+# Notifications e nos destinatários do orçamento.
 #
 # O Terraform cria só os cofres de cada segredo, com o conteúdo "PENDENTE" e sem nunca sobrescrever (ignore_changes):
-# - os que uma pessoa escolhe ou recebe de outro serviço (senha do administrador, senha do Grafana, chave da Groq e a
-#   senha SMTP dos alertas) você digita no console do Vault, numa versão nova;
+# - os que uma pessoa escolhe ou recebe de outro serviço (senha do administrador, senha do Grafana e chave da Groq)
+#   você digita no console do Vault, numa versão nova;
 # - os aleatórios da aplicação (JWT, HMAC da auditoria, senha do Redis e o par ML-DSA da governança) o próprio servidor
 #   gera na primeira subida, com os geradores da aplicação, e grava no Vault. Ninguém os vê.
 # O servidor lê os segredos pela identidade da instância (sem chave guardada nele) e os escreve num arquivo em /run, que
@@ -15,8 +15,6 @@ locals {
     "admin-senha"   = "Senha do administrador (ADMIN_PASSWORD). O 2FA é ativado no primeiro login."
     "grafana-senha" = "Senha do admin do Grafana (GRAFANA_ADMIN_PASSWORD)."
     "groq-api-key"  = "Chave da Groq só para a demonstração (GROQ_API_KEY), separada da de desenvolvimento."
-    "smtp-usuario"  = "Usuário SMTP do Email Delivery (alertas do Alertmanager)."
-    "smtp-senha"    = "Senha SMTP do Email Delivery (alertas do Alertmanager)."
   }
   segredo_gerado = "app-segredos-gerados"
 }

@@ -17,6 +17,10 @@ A cada rodada:
    da pilha, o DNS precisa resolver e os metadados não podem responder. Se falhar, volta sozinho para a versão anterior.
 Os avisos vão para o tópico do Notifications (e-mail). O mesmo aviso não se repete em menos de 4 horas, e quando o
 problema some sai um aviso de resolvido.
+
+Com o argumento "alertas" (outro temporizador, a cada minuto), o agente repassa ao mesmo tópico os alertas do
+Alertmanager da pilha. O repasse fica no servidor porque a pilha não alcança o serviço de metadados (e, sem ele, a
+identidade da instância), e pergunta ao Alertmanager em vez de receber um webhook: nada novo escuta porta no servidor.
 """
 
 from __future__ import annotations
@@ -42,6 +46,11 @@ ESTADO = Path("/var/lib/sovereign/implantacao/estado.json")
 VERSOES = Path("/var/lib/sovereign/implantacao/versoes")
 SEGREDOS = Path("/run/sovereign/segredos.env")
 TRAVA = Path("/run/sovereign/agente.lock")
+ALERTAS = Path("/var/lib/sovereign/implantacao/alertas.json")  # o repasse tem o próprio estado (roda em outro processo)
+TRAVA_DOS_ALERTAS = Path("/run/sovereign/alertas.lock")
+ALERTMANAGER = "http://127.0.0.1:9093"  # publicado só em 127.0.0.1 do servidor (implantacao/compose.yml)
+# O Notifications grátis manda 1.000 e-mails por mês: o repasse nunca passa de 30 por dia, nem com um alerta oscilando.
+EMAILS_DO_REPASSE_POR_DIA = 30
 FIREWALL = "/usr/local/sbin/sovereign-firewall-conteineres"
 PROJETO = "sovereign"
 
@@ -145,6 +154,7 @@ class Estado:
     usuario_de_fumaca: bool = False
     falhas_seguidas: Dict[str, int] = field(default_factory=dict)
     avisos: Dict[str, float] = field(default_factory=dict)  # chave do aviso -> quando foi mandado
+    envios: List[float] = field(default_factory=list)  # quando saiu cada e-mail (só o repasse dos alertas usa)
 
     @classmethod
     def ler(cls, caminho: Optional[Path] = None) -> "Estado":
@@ -179,8 +189,10 @@ def gravar_atomico(caminho: Path, conteudo: str, modo: int) -> None:
 class Avisos:
     """Avisos pelo Notifications, sem repetir o mesmo em menos de 4 horas; um aviso de resolvido quando o problema some."""
 
-    def __init__(self, executor: Executor, cfg: Configuracao, estado: Estado, relogio: Callable[[], float] = time.time):
+    def __init__(self, executor: Executor, cfg: Configuracao, estado: Estado, relogio: Callable[[], float] = time.time,
+                 limite_por_dia: Optional[int] = None):
         self.executor, self.cfg, self.estado, self.relogio = executor, cfg, estado, relogio
+        self.limite_por_dia = limite_por_dia
 
     def avisar(self, chave: str, titulo: str, corpo: str) -> None:
         print(f"AVISO [{chave}] {titulo}: {corpo}", flush=True)
@@ -192,14 +204,24 @@ class Avisos:
             self.estado.avisos[chave] = agora
 
     def resolver(self, chave: str, titulo: str) -> None:
-        if self.estado.avisos.pop(chave, None) is not None:
-            self._publicar(f"[Sovereign] Resolvido: {titulo}", f"O problema '{chave}' não aparece mais.")
+        # só esquece o aviso depois de o "resolvido" sair; se não sair, a próxima rodada tenta de novo
+        if chave in self.estado.avisos and self._publicar(f"[Sovereign] Resolvido: {titulo}",
+                                                          f"O problema '{chave}' não aparece mais."):
+            del self.estado.avisos[chave]
 
     def _publicar(self, titulo: str, corpo: str) -> bool:
+        if self.limite_por_dia is not None:
+            agora = self.relogio()
+            self.estado.envios = [t for t in self.estado.envios if agora - t < 24 * 3600]
+            if len(self.estado.envios) >= self.limite_por_dia:
+                print(f"limite de {self.limite_por_dia} e-mails em 24 horas: '{titulo}' espera", file=sys.stderr, flush=True)
+                return False
         r = oci(self.executor, self.cfg, ["ons", "message", "publish", "--topic-id", self.cfg.topico,
                                           "--title", titulo[:120], "--body", corpo[:8000]])
         if not r.ok:
             print(f"não consegui mandar o aviso pelo Notifications: {r.erro.strip()[:300]}", file=sys.stderr, flush=True)
+        elif self.limite_por_dia is not None:
+            self.estado.envios.append(self.relogio())
         return r.ok
 
 
@@ -547,6 +569,65 @@ def contar(estado: Estado, avisos: Avisos, chave: str, titulo: str, corpo: str, 
         avisos.avisar(chave, titulo, corpo)
 
 
+# --------------------------------------------------------------------------------------- repasse dos alertas da pilha
+def alertas_ativos(abrir: Callable = urllib.request.urlopen) -> List[dict]:
+    """Os alertas disparando agora no Alertmanager, sem os silenciados e os inibidos: um silêncio criado nele (pelo
+    túnel do Bastion) vale também para o e-mail."""
+    consulta = urllib.parse.urlencode({"active": "true", "silenced": "false", "inhibited": "false", "unprocessed": "false"})
+    with abrir(f"{ALERTMANAGER}/api/v2/alerts?{consulta}", timeout=15) as r:
+        alertas = json.load(r)
+    if not isinstance(alertas, list):
+        raise ValueError("o Alertmanager não devolveu uma lista de alertas")
+    return alertas
+
+
+def repassar_alertas(estado: Estado, avisos: Avisos, buscar: Callable[[], List[dict]] = alertas_ativos) -> None:
+    """Cada alerta sai uma vez, de novo a cada 4 horas enquanto dispara, e sai um "resolvido" quando ele some."""
+    try:
+        ativos = buscar()
+    except (OSError, ValueError) as exc:
+        # numa implantação o Alertmanager pode sair do ar por um minuto: só cinco rodadas seguidas viram aviso
+        contar(estado, avisos, "alertmanager", "o repasse dos alertas não alcança o Alertmanager", str(exc), limite=5)
+        return
+    estado.falhas_seguidas.pop("alertmanager", None)
+    avisos.resolver("alertmanager", "repasse dos alertas")
+    mensagens = []
+    for alerta in ativos:
+        rotulos, anotacoes = alerta.get("labels") or {}, alerta.get("annotations") or {}
+        nome, impressao = str(rotulos.get("alertname", "sem nome")), str(alerta.get("fingerprint", ""))
+        if not re.fullmatch(r"[0-9a-f]{1,64}", impressao):
+            continue
+        corpo = "\n".join(linha for linha in (
+            anotacoes.get("summary", nome), anotacoes.get("description", ""),
+            f"Gravidade: {rotulos.get('severity', '?')}. Desde: {alerta.get('startsAt', '?')}.",
+            "Rótulos: " + ", ".join(f"{k}={v}" for k, v in sorted(rotulos.items())),
+            "Para silenciar: Alertmanager pelo túnel do Bastion (http://127.0.0.1:9093).") if linha)
+        # a impressão digital não tem ":", então o nome volta inteiro no split do "resolvido"
+        mensagens.append((f"alerta:{impressao}:{nome}", f"alerta: {nome} ({rotulos.get('severity', '?')})", corpo))
+    disparando = {chave for chave, _, _ in mensagens}
+    novos = [m for m in mensagens if m[0] not in estado.avisos]
+    lembretes = [m for m in mensagens if m[0] in estado.avisos]
+    # Com o limite do dia, o que nunca saiu vem primeiro, depois os resolvidos e por último os lembretes de 4 em 4 horas.
+    for chave, titulo, corpo in novos:
+        avisos.avisar(chave, titulo, corpo)
+    for chave in [c for c in estado.avisos if c.startswith("alerta:") and c not in disparando]:
+        avisos.resolver(chave, f"alerta: {chave.split(':', 2)[2]}")
+    for chave, titulo, corpo in lembretes:
+        avisos.avisar(chave, titulo, corpo)
+
+
+def rodada_dos_alertas(executor: Executor, cfg: Configuracao, buscar: Callable[[], List[dict]] = alertas_ativos,
+                       relogio: Callable[[], float] = time.time) -> None:
+    if Estado.ler().atual is None:  # antes da primeira implantação não há Alertmanager (e não é problema)
+        print("a pilha ainda não subiu: nada a repassar", flush=True)
+        return
+    estado = Estado.ler(ALERTAS)
+    try:
+        repassar_alertas(estado, Avisos(executor, cfg, estado, relogio, limite_por_dia=EMAILS_DO_REPASSE_POR_DIA), buscar)
+    finally:
+        estado.gravar(ALERTAS)
+
+
 @contextlib.contextmanager
 def trava(caminho: Optional[Path] = None) -> Iterator[bool]:
     import fcntl  # só existe no Linux, onde o agente roda (assim o módulo importa nos testes em qualquer sistema)
@@ -562,7 +643,13 @@ def trava(caminho: Optional[Path] = None) -> Iterator[bool]:
         yield True
 
 
-def main() -> int:
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ["alertas"]:
+        return main_dos_alertas()
+    if argv:
+        print("uso: agente.py [alertas]", file=sys.stderr)
+        return 2
     with trava() as minha:
         if not minha:
             print("outra rodada ainda está em andamento", flush=True)
@@ -578,6 +665,13 @@ def main() -> int:
             return 1
         finally:
             estado.gravar()
+
+
+def main_dos_alertas() -> int:
+    with trava(TRAVA_DOS_ALERTAS) as minha:
+        if minha:
+            rodada_dos_alertas(Executor(), Configuracao.ler())
+        return 0
 
 
 if __name__ == "__main__":

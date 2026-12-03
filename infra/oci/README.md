@@ -9,22 +9,30 @@ Resource Manager da própria Oracle, que guarda o estado e autentica quem roda.
 | Recurso | Para quê | Limite grátis |
 |---|---|---|
 | Compartimento `sovereign-demo` com cota | só o A1 de 2 OCPU e 12 GB pode existir nele, num único data center | — |
-| VCN, sub-rede pública e grupo de segurança | da internet entram só 80 e 443; a porta 22 só aceita o IP privado do Bastion; a saída fica em 80, 443 e 587 | 2 VCNs |
+| VCN, sub-rede pública e grupo de segurança | da internet entram só 80 e 443; a porta 22 só aceita o IP privado do Bastion; a saída fica em 80 e 443 | 2 VCNs |
 | Servidor Ampere A1 (ARM64), Ubuntu 24.04 | 2 OCPU, 12 GB, IP público reservado, só IMDSv2, disco cifrado com a chave do Vault | 2 OCPU e 12 GB |
 | Disco de dados de 50 GB | imagens e volumes do Docker; backup diário guardado por 3 dias | 200 GB e 5 backups |
 | Vault com chave mestra em HSM | segredos da aplicação; os discos são cifrados com a mesma chave | 150 segredos e 20 versões de chave |
 | Bastion | sessões de até 3 h, depois do login na Oracle, para o SSH e os túneis do Grafana | grátis |
 | Orçamento | e-mail no primeiro centavo de gasto real e quando a previsão do mês passar do teto | grátis |
-| Notifications e alarmes | e-mail se o servidor parar de mandar métricas e se a memória ficar perto da regra de ociosidade | 1.000 e-mails/mês |
-| Email Delivery | remetente `alertas@<domínio>` com DKIM, para os alertas do Alertmanager | 3.000 e-mails/mês |
+| Notifications e alarmes | e-mail se o servidor parar de mandar métricas, se a memória ficar perto da regra de ociosidade e para os alertas da aplicação | 1.000 e-mails/mês |
+
+O domínio é um subdomínio grátis do [DuckDNS](https://www.duckdns.org) (por exemplo `sovereign-demo.duckdns.org`), que
+aponta para o IP reservado. O DuckDNS só tem registros A, AAAA e TXT: por isso não há e-mail com remetente próprio nem
+registro CAA, e os alertas saem pelo Notifications.
+
+Os alertas da aplicação (o Alertmanager da pilha) chegam ao mesmo tópico pelo agente do servidor (`agente.py alertas`, a
+cada minuto): ele pergunta ao Alertmanager, que escuta só em `127.0.0.1`, e publica pela identidade da instância, com a
+permissão só de publicar. Nada novo escuta porta no servidor, um silêncio criado no Alertmanager vale para o e-mail, e o
+repasse para em 30 e-mails por dia, para não gastar a cota do mês com um alerta oscilando.
 
 Os segredos nascem com o conteúdo `PENDENTE`. O Terraform nunca os sobrescreve (`ignore_changes`):
-- a senha do administrador, a do Grafana, a chave da Groq e o usuário e a senha SMTP você digita no console do Vault;
+- a senha do administrador, a do Grafana e a chave da Groq você digita no console do Vault;
 - os aleatórios da aplicação (JWT, HMAC da auditoria, senha do Redis e o par ML-DSA) o próprio servidor gera na
   primeira subida.
 
 O estado do Terraform, guardado pelo Resource Manager, não tem segredo nenhum: só o `PENDENTE` e o e-mail dos alertas.
-O e-mail não é segredo, e aparece no segredo `alertas-email`, na assinatura do Notifications e no orçamento.
+O e-mail não é segredo, e aparece na assinatura do Notifications e no orçamento.
 
 ## Firewall do servidor
 
@@ -57,17 +65,15 @@ O e-mail não é segredo, e aparece no segredo `alertas-email`, na assinatura do
    ```
 3. **Criar a pilha** no console: *Developer Services → Resource Manager → Stacks → Create stack*.
    - Escolha *My configuration*, envie o `sovereign-infra.zip` e use o Terraform 1.5.x.
-   - Preencha `dominio`, `email_dos_alertas` e `chave_ssh_publica` (o conteúdo do `sovereign-oci.pub`).
+   - Preencha `dominio` (o subdomínio do DuckDNS), `email_dos_alertas` e `chave_ssh_publica` (o conteúdo do
+     `sovereign-oci.pub`).
 4. **Plan**: baixe o log do plano e mande para a revisão. O **Apply** só roda depois do OK.
    - Ele espera 90 s depois de criar a política dos discos (`time_sleep`), porque política nova do IAM demora a valer.
    - Se mesmo assim a criação de um disco falhar por autorização, rode o Apply de novo.
 5. **Depois do Apply**, nesta ordem:
-   - crie no DNS do domínio os registros da saída `registros_de_dns`: A, CAA, SPF (o da região de envio, pela tabela da
-     Oracle), DKIM e DMARC (`p=none`, só observando no começo);
-   - confirme o e-mail que o Notifications manda (sem o clique, o alarme não chega);
-   - gere a credencial SMTP em *Identity → My profile → SMTP credentials* e guarde o usuário e a senha nos segredos
-     `smtp-usuario` e `smtp-senha`;
-   - nos outros segredos digitados (`admin-senha`, `grafana-senha`, `groq-api-key`), crie uma versão nova pelo console:
+   - no DuckDNS, ponha no subdomínio o IP da saída `ip_publico` (campo *current ip*, botão *update ip*);
+   - confirme o e-mail que o Notifications manda (sem o clique, nenhum alerta chega);
+   - nos segredos digitados (`admin-senha`, `grafana-senha`, `groq-api-key`), crie uma versão nova pelo console:
      *Vault → sovereign-cofre → Secrets → nome → Create Secret Version*.
      Use uma chave da Groq nova, só para a demonstração.
 

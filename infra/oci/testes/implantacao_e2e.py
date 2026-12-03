@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, List
 
@@ -135,6 +136,7 @@ def conferir(agente, executor, cfg, digest: str, segredos: dict, pasta: Path) ->
     for nome, url in (("Alertmanager", "http://127.0.0.1:9093/-/ready"), ("Grafana", "http://127.0.0.1:3000/api/health")):
         if not esperar(lambda u=url: executor.rodar(["curl", "-fsS", "--max-time", "5", u]).ok, 60):
             falhas.append(f"o {nome} não respondeu em 127.0.0.1")
+    falhas.extend(conferir_repasse(agente, executor, cfg))
 
     # 4. Da internet (uma rede à parte, pelo caminho de verdade: DNAT e FORWARD com as regras da imagem da Oracle).
     def aberta_de_fora(porta: int) -> bool:
@@ -156,6 +158,41 @@ def conferir(agente, executor, cfg, digest: str, segredos: dict, pasta: Path) ->
     if saude_de_fora != "ok":
         falhas.append(f"o /health de fora, pelo HTTPS do Caddy, falhou: {(de_fora.erro or de_fora.saida).strip()[:200]}")
     return falhas
+
+
+def conferir_repasse(agente, executor, cfg) -> List[str]:
+    """O repasse dos alertas contra o Alertmanager de verdade: um alerta posto nele sai para o Notifications (aqui, um
+    executor que só grava o que publicaria) e, depois de resolvido, sai o "resolvido"."""
+
+    class Gravador(agente.Executor):
+        def __init__(self):
+            self.titulos: List[str] = []
+
+        def rodar(self, args, entrada=None, env=None, tempo=600):
+            if "ons" in args and "publish" in args:
+                self.titulos.append(args[args.index("--title") + 1])
+                return agente.Resultado(0)
+            return super().rodar(args, entrada, env, tempo)
+
+    def postar(fim: str = "") -> bool:
+        alerta = {"labels": {"alertname": "TesteDoRepasse", "severity": "warning"}, "annotations": {"summary": "teste"}}
+        if fim:
+            alerta["endsAt"] = fim
+        return executor.rodar(["curl", "-fsS", "--max-time", "10", "-H", "Content-Type: application/json", "-d",
+                               json.dumps([alerta]), f"{agente.ALERTMANAGER}/api/v2/alerts"]).ok
+
+    gravador, estado = Gravador(), agente.Estado()
+    avisos = agente.Avisos(gravador, cfg, estado, limite_por_dia=agente.EMAILS_DO_REPASSE_POR_DIA)
+    if not postar():
+        return ["não consegui pôr um alerta de teste no Alertmanager"]
+    agente.repassar_alertas(estado, avisos)
+    if "[Sovereign] alerta: TesteDoRepasse (warning)" not in gravador.titulos:
+        return [f"o alerta de teste não foi repassado: {gravador.titulos} {estado.falhas_seguidas}"]
+    postar((datetime.now(timezone.utc) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    agente.repassar_alertas(estado, avisos)
+    if "[Sovereign] Resolvido: alerta: TesteDoRepasse" not in gravador.titulos:
+        return [f"o resolvido do alerta de teste não saiu: {gravador.titulos}"]
+    return []
 
 
 def pilha(repositorio: str) -> int:
@@ -190,7 +227,7 @@ def pilha(repositorio: str) -> int:
             print(agente.compose(executor, digest, cfg, "logs", "--no-color", "--tail", "60").saida, file=sys.stderr)
             return 1
         print(json.dumps({"imagem": imagem, "teste_de_fumaca": "passou", "metrics_pelo_caddy": 404, "hsts": HSTS,
-                          "http": "308 para https", "observabilidade": "só em 127.0.0.1",
+                          "http": "308 para https", "observabilidade": "só em 127.0.0.1", "repasse_dos_alertas": "ok",
                           "de_fora": {"abertas": PORTAS_PUBLICAS, "fechadas": PORTAS_FECHADAS}}, ensure_ascii=False))
         return 0
     finally:

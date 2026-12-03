@@ -48,7 +48,7 @@ mock_provider "oci" {
 
 variables {
   tenancy_ocid      = "ocid1.tenancy.oc1..teste"
-  dominio           = "demo.example.com"
+  dominio           = "sovereign-demo.duckdns.org"
   email_dos_alertas = "alertas@example.com"
   chave_ssh_publica = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHNvdmVyZWlnbi10ZXN0ZS1jaGF2ZS1wdWJsaWNhLWZhbHNh teste"
 }
@@ -122,8 +122,8 @@ run "da_internet_so_entram_80_e_443_e_o_ssh_so_do_bastion" {
     error_message = "A lista padrão da VCN (que nasce com o SSH aberto) fica sem regra."
   }
   assert {
-    condition     = sort([for r in oci_core_network_security_group_security_rule.saida : tostring(r.tcp_options[0].destination_port_range[0].min)]) == tolist(["443", "587", "80"])
-    error_message = "A saída para a internet fica restrita a 80, 443 e 587."
+    condition     = sort([for r in oci_core_network_security_group_security_rule.saida : tostring(r.tcp_options[0].destination_port_range[0].min)]) == tolist(["443", "80"])
+    error_message = "A saída para a internet fica restrita a 80 e 443 (os alertas saem pelo Notifications)."
   }
   assert {
     condition     = alltrue([for r in oci_core_network_security_group_security_rule.servicos_locais : r.destination == "169.254.169.254/32"])
@@ -172,8 +172,8 @@ run "segredos_so_no_vault_e_servidor_com_a_menor_permissao" {
     error_message = "O Terraform só cria os segredos com PENDENTE: o conteúdo de verdade entra pelo console ou pelo servidor."
   }
   assert {
-    condition     = sort(keys(oci_vault_secret.digitado)) == tolist(["admin-senha", "grafana-senha", "groq-api-key", "smtp-senha", "smtp-usuario"])
-    error_message = "Os segredos digitados são os cinco esperados."
+    condition     = sort(keys(oci_vault_secret.digitado)) == tolist(["admin-senha", "grafana-senha", "groq-api-key"])
+    error_message = "Os segredos digitados são os três esperados (os alertas saem pelo Notifications)."
   }
   assert {
     condition = length(oci_identity_policy.servidor.statements) == 4 && alltrue([
@@ -209,57 +209,12 @@ run "alertas_por_email_fora_e_dentro_do_servidor" {
     error_message = "A memória avisa perto da regra de ociosidade (20% em 7 dias): média diária abaixo de 21%, sem tocar todo dia."
   }
   assert {
-    condition     = oci_email_sender.alertas.email_address == "alertas@demo.example.com" && oci_email_email_domain.dominio.name == "demo.example.com"
-    error_message = "O remetente dos alertas é do domínio da demonstração."
-  }
-  assert {
-    condition     = output.registros_de_dns.a.valor == oci_core_public_ip.servidor.ip_address && output.registros_de_dns.caa.valor == "0 issue \"letsencrypt.org\""
-    error_message = "A saída lista os registros de DNS a criar (A e CAA só para o Let's Encrypt)."
-  }
-  assert {
-    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:rp.oracleemaildelivery.com ~all"
-    error_message = "Em Ashburn (Américas), o SPF é o rp.oracleemaildelivery.com da tabela da Oracle."
-  }
-  assert {
-    condition     = output.registros_de_dns.dmarc.nome == "_dmarc.demo.example.com" && output.registros_de_dns.dmarc.valor == "v=DMARC1; p=none"
-    error_message = "A saída traz o DMARC, começando só por observar."
+    condition     = output.ip_publico == oci_core_public_ip.servidor.ip_address && output.endereco == "https://sovereign-demo.duckdns.org"
+    error_message = "A saída traz o IP para pôr no DuckDNS e o endereço da demonstração."
   }
   assert {
     condition     = time_sleep.politica_dos_discos.create_duration == "90s"
     error_message = "Os discos cifrados esperam a política do armazenamento em bloco propagar."
-  }
-}
-
-run "spf_da_europa" {
-  variables {
-    region = "eu-frankfurt-1"
-  }
-
-  assert {
-    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:eu.rp.oracleemaildelivery.com ~all"
-    error_message = "Na Europa, o SPF é o eu.rp."
-  }
-}
-
-run "spf_da_asia_pacifico" {
-  variables {
-    region = "ap-tokyo-1"
-  }
-
-  assert {
-    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:ap.rp.oracleemaildelivery.com ~all"
-    error_message = "Na Ásia/Pacífico, o SPF é o ap.rp."
-  }
-}
-
-run "spf_de_regiao_fora_da_tabela" {
-  variables {
-    region = "me-dubai-1"
-  }
-
-  assert {
-    condition     = output.registros_de_dns.spf.valor == "v=spf1 include:rp.oracleemaildelivery.com include:ap.rp.oracleemaildelivery.com include:eu.rp.oracleemaildelivery.com ~all"
-    error_message = "Fora das três regiões da tabela, vale o registro de todas as regiões comerciais."
   }
 }
 

@@ -402,12 +402,29 @@ def test_cloud_init_instala_o_agente_de_implantacao_e_o_roda_a_cada_5_minutos():
     assert "OnUnitInactiveSec=5min" in temporizador and "WantedBy=timers.target" in temporizador
     preparar = arquivos["/usr/local/sbin/sovereign-preparar"]["content"]
     assert preparar.index("systemctl enable --now docker") < preparar.index("systemctl enable --now sovereign-implantar.timer")
+    # o repasse dos alertas do Alertmanager para o Notifications: o mesmo agente, com "alertas", a cada minuto
+    repasse = arquivos["/etc/systemd/system/sovereign-alertas.service"]["content"].splitlines()
+    assert "ExecStart=/usr/bin/python3 /usr/local/lib/sovereign/agente.py alertas" in repasse
+    assert "OnUnitInactiveSec=1min" in arquivos["/etc/systemd/system/sovereign-alertas.timer"]["content"].splitlines()
+    assert "systemctl enable --now sovereign-implantar.timer sovereign-alertas.timer" in preparar
     # o netfilter-persistent reaplicado apaga as regras do Docker: o Docker reinicia junto e depois dele
     depois = arquivos["/etc/systemd/system/docker.service.d/20-depois-do-firewall.conf"]["content"].splitlines()
     assert "PartOf=netfilter-persistent.service" in depois and "After=netfilter-persistent.service" in depois
     configuracao = arquivos["/etc/sovereign/implantacao.env"]["content"]
     for chave in ("DOMINIO", "IMAGEM", "IDENTIDADE_DO_CI", "EMISSOR_DO_CI", "REGIAO", "COFRE", "SEGREDO_GERADO", "TOPICO", "OCI_CLI"):
         assert re.search(rf"^{chave}=\S+$", configuracao, re.M), chave  # tudo o que Configuracao.ler() exige
+
+
+def test_alertas_so_pelo_notifications_sem_email_delivery_nem_registros_que_o_duckdns_nao_tem():
+    textos = "\n".join(p.read_text(encoding="utf-8") for p in (RAIZ / "infra" / "oci").rglob("*.tf"))
+    textos += ler("infra/oci/testes/infra.tftest.hcl")
+    # o DuckDNS só tem A, AAAA e TXT: nada de remetente próprio (DKIM, SPF, DMARC), CAA nem SMTP
+    for proibido in ("oci_email_", "smtp", "dkim", "dmarc", "v=spf1", "caa", "registros_de_dns", "alertas-email"):
+        assert proibido not in textos.lower(), proibido
+    # quem repassa é o agente do servidor: o Alertmanager não manda e-mail nem webhook sozinho
+    modelo = ler("observabilidade/alertmanager.yml.modelo")
+    assert "email_configs" not in modelo and "webhook_configs" not in modelo
+    assert "ALERTA_WEBHOOK_URL" not in ler("implantacao/compose.yml")
 
 
 def test_cloud_init_cabe_no_limite_de_metadados_da_oracle():
@@ -633,5 +650,7 @@ def test_e2e_usa_o_firewall_que_o_cloud_init_grava_e_confere_o_que_a_pilha_prome
     locais = {int(p.split(":")[1]) for s in servicos.values() for p in s.get("ports", []) if p.startswith("127.0.0.1:")}
     assert locais | {8000, 6379} == set(e2e.PORTAS_FECHADAS)
     assert f'Strict-Transport-Security "{e2e.HSTS}"' in ler("implantacao/Caddyfile")
-    # o teste de fumaça que decide a volta para a versão anterior no servidor é o mesmo que roda aqui
-    assert "agente.teste_de_fumaca(" in ler("infra/oci/testes/implantacao_e2e.py")
+    # o teste de fumaça que decide a volta para a versão anterior no servidor é o mesmo que roda aqui, e o repasse dos
+    # alertas roda contra o Alertmanager de verdade (alerta posto e resolvido)
+    harness = ler("infra/oci/testes/implantacao_e2e.py")
+    assert "agente.teste_de_fumaca(" in harness and harness.count("agente.repassar_alertas(estado, avisos)") == 2

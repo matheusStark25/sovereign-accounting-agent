@@ -1,6 +1,7 @@
 # Rede: uma VCN com uma sub-rede pública. Da internet só entram as portas 80 (redirecionamento para HTTPS e o desafio do
 # Let's Encrypt) e 443. O SSH (22) só aceita o endereço privado do Bastion, de dentro da sub-rede. A saída também é
-# restrita: 80 (espelhos do Ubuntu e OCSP), 443 (GHCR, Groq, Let's Encrypt, APIs da Oracle) e 587 (e-mail dos alertas).
+# restrita: 80 (espelhos do Ubuntu e OCSP), e 443 (GHCR, Groq, Let's Encrypt e as APIs da Oracle,
+# inclusive o Notifications dos alertas).
 #
 # A lista de segurança da sub-rede vale para todo cartão de rede nela (inclusive o do Bastion) e soma com o grupo de
 # segurança do servidor: por isso ela só tem o ICMP de descoberta de MTU e a ida do Bastion à porta 22.
@@ -9,7 +10,7 @@ locals {
   cidr_da_vcn       = "10.42.0.0/16"
   cidr_da_sub_rede  = "10.42.1.0/24"
   portas_de_entrada = { http = 80, https = 443 }
-  portas_de_saida   = { http = 80, https = 443, smtp_submissao = 587 }
+  portas_de_saida   = { http = 80, https = 443 }
 }
 
 resource "oci_core_vcn" "rede" {

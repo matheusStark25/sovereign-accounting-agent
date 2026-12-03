@@ -27,6 +27,7 @@ def pastas(tmp_path, monkeypatch):
     monkeypatch.setattr(agente, "ESTADO", tmp_path / "estado.json")
     monkeypatch.setattr(agente, "VERSOES", tmp_path / "versoes")
     monkeypatch.setattr(agente, "CONFIGURACAO", tmp_path / "implantacao.env")
+    monkeypatch.setattr(agente, "ALERTAS", tmp_path / "alertas.json")
     return tmp_path
 
 
@@ -348,6 +349,96 @@ def test_o_mesmo_aviso_nao_se_repete_em_4_horas_e_o_resolvido_sai_uma_vez(pastas
     avisos.resolver("x", "problema")
     avisos.resolver("x", "problema")
     assert falso.avisos == ["[Sovereign] problema", "[Sovereign] problema", "[Sovereign] Resolvido: problema"]
+
+
+def test_resolvido_que_nao_saiu_e_tentado_de_novo(pastas):
+    falso, estado = Falso(), agente.Estado(avisos={"x": 0.0})
+    avisos = agente.Avisos(falso, CFG, estado, relogio=lambda: 60.0)
+    falso.rodar = lambda args, entrada=None, env=None, tempo=600: agente.Resultado(1, "", "Notifications fora")
+    avisos.resolver("x", "problema")
+    assert "x" in estado.avisos  # o Notifications falhou: o "resolvido" fica para a próxima rodada
+
+
+# --------------------------------------------------------------------------------------------- repasse dos alertas
+def alerta(nome="ApiForaDoAr", impressao="a1b2c3d4e5f60718", gravidade="critical"):
+    return {"fingerprint": impressao, "labels": {"alertname": nome, "severity": gravidade},
+            "annotations": {"summary": "A API não responde.", "description": "Veja os logs."}, "startsAt": "2026-12-03T10:00:00Z"}
+
+
+def repassar(falso, estado, ativos, agora):
+    avisos = agente.Avisos(falso, CFG, estado, relogio=lambda: agora, limite_por_dia=agente.EMAILS_DO_REPASSE_POR_DIA)
+    agente.repassar_alertas(estado, avisos, buscar=lambda: ativos)
+
+
+def test_alerta_do_alertmanager_sai_uma_vez_repete_a_cada_4_horas_e_sai_o_resolvido(pastas):
+    falso, estado = Falso(), agente.Estado()
+    repassar(falso, estado, [alerta(), {"labels": {"alertname": "SemImpressao"}}], 0.0)  # sem fingerprint: ignorado
+    repassar(falso, estado, [alerta()], 60.0)
+    assert falso.avisos == ["[Sovereign] alerta: ApiForaDoAr (critical)"]
+    corpo = next(args[args.index("--body") + 1] for args, _, _ in falso.chamadas if "--body" in args)
+    assert "A API não responde." in corpo and "Gravidade: critical" in corpo and "127.0.0.1:9093" in corpo
+    repassar(falso, estado, [alerta()], 4 * 3600 + 1.0)
+    repassar(falso, estado, [], 4 * 3600 + 61.0)
+    repassar(falso, estado, [], 4 * 3600 + 121.0)
+    assert falso.avisos == ["[Sovereign] alerta: ApiForaDoAr (critical)"] * 2 + ["[Sovereign] Resolvido: alerta: ApiForaDoAr"]
+    assert all(args[:5] == ["docker", "run", "--rm", "--network", "host"] for args, _, _ in falso.chamadas)  # do servidor
+
+
+def test_repasse_para_em_30_emails_por_dia_e_o_que_nunca_saiu_vem_antes_dos_lembretes(pastas):
+    falso, estado = Falso(), agente.Estado()
+    muitos = [alerta(f"Alerta{i}", f"{i + 1:016x}") for i in range(40)]
+    repassar(falso, estado, muitos, 0.0)
+    repassar(falso, estado, muitos, 3600.0)
+    assert falso.avisos == [f"[Sovereign] alerta: Alerta{i} (critical)" for i in range(30)]  # a cota do mês fica protegida
+    repassar(falso, estado, muitos, 24 * 3600 + 1.0)
+    assert falso.avisos[30:40] == [f"[Sovereign] alerta: Alerta{i} (critical)" for i in range(30, 40)] and len(falso.avisos) == 60
+
+
+def test_alertmanager_fora_so_vira_aviso_na_quinta_rodada_e_o_resolvido_sai_quando_volta(pastas):
+    falso, estado = Falso(), agente.Estado()
+
+    def fora():
+        raise OSError("Connection refused")
+
+    for rodada in range(5):
+        avisos = agente.Avisos(falso, CFG, estado, relogio=lambda: 60.0 * rodada, limite_por_dia=30)
+        agente.repassar_alertas(estado, avisos, buscar=fora)
+        assert len(falso.avisos) == (1 if rodada == 4 else 0)
+    repassar(falso, estado, [], 600.0)
+    assert falso.avisos == ["[Sovereign] o repasse dos alertas não alcança o Alertmanager",
+                            "[Sovereign] Resolvido: repasse dos alertas"]
+
+
+def test_repasse_espera_a_primeira_implantacao_e_guarda_o_proprio_estado(pastas):
+    falso, perguntas = Falso(), []
+    agente.rodada_dos_alertas(falso, CFG, buscar=lambda: perguntas.append(1) or [alerta()], relogio=lambda: 0.0)
+    assert perguntas == [] and falso.avisos == []  # antes da primeira implantação não há Alertmanager
+    agente.Estado(atual=D1).gravar()
+    agente.rodada_dos_alertas(falso, CFG, buscar=lambda: [alerta()], relogio=lambda: 0.0)
+    assert falso.avisos == ["[Sovereign] alerta: ApiForaDoAr (critical)"]
+    assert list(agente.Estado.ler(agente.ALERTAS).avisos) == ["alerta:a1b2c3d4e5f60718:ApiForaDoAr"]
+    assert agente.Estado.ler().avisos == {}  # o estado da implantação, de outro processo, não é tocado
+
+
+def test_alertas_ativos_pede_so_os_que_disparam_sem_silenciados_nem_inibidos():
+    import contextlib
+    import io
+
+    pedidos = []
+
+    def abrir(url, timeout):
+        pedidos.append(url)
+        return contextlib.nullcontext(io.BytesIO(b'[{"fingerprint": "ab"}]'))
+
+    assert agente.alertas_ativos(abrir) == [{"fingerprint": "ab"}]
+    assert pedidos == ["http://127.0.0.1:9093/api/v2/alerts?active=true&silenced=false&inhibited=false&unprocessed=false"]
+    with pytest.raises(ValueError):
+        agente.alertas_ativos(lambda url, timeout: contextlib.nullcontext(io.BytesIO(b'{"erro": 1}')))
+
+
+def test_main_escolhe_o_repasse_com_o_argumento_alertas(monkeypatch):
+    monkeypatch.setattr(agente, "main_dos_alertas", lambda: 7)
+    assert agente.main(["alertas"]) == 7 and agente.main(["outra-coisa"]) == 2
 
 
 # ------------------------------------------------------------------------------------------------- partes avulsas

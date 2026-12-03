@@ -18,7 +18,7 @@ variable "region" {
 }
 
 variable "dominio" {
-  description = "Domínio público da demonstração, por exemplo demo.example.com (o certificado HTTPS sai para ele)."
+  description = "Domínio público da demonstração, por exemplo sovereign-demo.duckdns.org (o certificado HTTPS sai para ele)."
   type        = string
 
   validation {
@@ -28,7 +28,7 @@ variable "dominio" {
 }
 
 variable "email_dos_alertas" {
-  description = "E-mail que recebe os alertas (servidor parado, uso de memória perto da regra de ociosidade, gasto). Fica só na pilha, nunca no repositório."
+  description = "E-mail que recebe os alertas (servidor parado, memória perto da regra de ociosidade, gasto e os alertas da aplicação). Fica só na pilha, nunca no repositório."
   type        = string
   sensitive   = true
 

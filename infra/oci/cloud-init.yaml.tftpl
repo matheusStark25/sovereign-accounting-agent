@@ -116,6 +116,28 @@ write_files:
       OnUnitInactiveSec=5min
       [Install]
       WantedBy=timers.target
+  # O repasse dos alertas do Alertmanager para o Notifications (e-mail), a cada minuto: o mesmo agente, com "alertas".
+  - path: /etc/systemd/system/sovereign-alertas.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Sovereign: repassa os alertas do Alertmanager para o Notifications
+      After=docker.service network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/python3 /usr/local/lib/sovereign/agente.py alertas
+      TimeoutStartSec=900
+  - path: /etc/systemd/system/sovereign-alertas.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Sovereign: repasse dos alertas a cada minuto
+      [Timer]
+      OnBootSec=3min
+      OnUnitInactiveSec=1min
+      [Install]
+      WantedBy=timers.target
 
   - path: /usr/local/sbin/sovereign-preparar
     permissions: "0750"
@@ -131,7 +153,7 @@ write_files:
       systemctl enable --now docker
       /usr/local/sbin/sovereign-firewall-conteineres --conferir
       systemctl daemon-reload
-      systemctl enable --now sovereign-implantar.timer
+      systemctl enable --now sovereign-implantar.timer sovereign-alertas.timer
       echo "servidor preparado"
 
   - path: /usr/local/sbin/sovereign-preparar-disco
