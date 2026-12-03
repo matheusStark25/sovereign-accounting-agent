@@ -1,0 +1,199 @@
+# Pilha da demonstração no servidor da Oracle (ARM64). Quem sobe é o agente de implantação (infra/oci/servidor/agente.py):
+# a imagem da aplicação vem sempre por digest, já conferida pela assinatura do CI, e os segredos vêm do Vault num arquivo
+# em /run (--env-file), de onde cada serviço recebe só os que usa. Este arquivo, o Caddyfile e a pasta observabilidade/
+# vão dentro da própria imagem assinada (/opt/implantacao): o que roda e como roda chegam juntos, do mesmo commit.
+#
+# Da internet só o Caddy recebe conexão (80 e 443, com o certificado do Let's Encrypt). A API, o worker e o Redis ficam
+# só na rede interna. O Prometheus, o Alertmanager e o Grafana escutam só em 127.0.0.1 do servidor (túnel pelo Bastion).
+# As imagens de terceiros são as mesmas versões que o CI testa no docker-compose.yml, fixadas pelo digest.
+name: sovereign
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-app: &app
+  image: ${IMAGEM_DA_APLICACAO:?o agente passa a imagem, sempre por digest}
+  environment:
+    AGENTE_ENV: production
+    DATA_DIR: /data
+    AUTH_DB_PATH: /data/auth.db
+    HTTPS_ONLY: "1"
+    ALLOWED_ORIGINS: https://${DOMINIO:?}
+    CELERY_BROKER_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+    # o uvicorn só aceita o IP do cliente que o Caddy repassa (X-Forwarded-For) vindo do próprio Caddy: sem isso, todo
+    # mundo apareceria com o IP do Caddy, e o limite de tentativas de login viraria um só para a internet inteira
+    FORWARDED_ALLOW_IPS: 172.30.0.10
+    # Só os segredos que a aplicação usa, um por um (e não o arquivo inteiro): a senha do Grafana e a do usuário do
+    # teste de fumaça não entram no contêiner que recebe a internet. Sem a chave da Groq, a IA fica desligada.
+    JWT_SECRET: ${JWT_SECRET:?}
+    AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?}
+    GOVERNANCA_DSA_KEY: ${GOVERNANCA_DSA_KEY:?}
+    ADMIN_USERNAME: ${ADMIN_USERNAME:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    ADMIN_TENANT: ${ADMIN_TENANT:?}
+    GROQ_API_KEY: ${GROQ_API_KEY:-}
+  volumes:
+    - dados:/data
+  networks:
+    - interna
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *logs
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO: ${DOMINIO:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-dados:/data
+      - caddy-config:/config
+    networks:
+      interna:
+        ipv4_address: 172.30.0.10
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    logging: *logs
+
+  api:
+    <<: *app
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker-documentos:
+    <<: *app
+    command: ["celery", "-A", "contabil_agente.tarefas", "worker", "-Q", "documentos", "--loglevel=info", "--concurrency=2"]
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A contabil_agente.tarefas inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # A senha do Redis entra por um arquivo de configuração dentro do contêiner, e não pela linha de comando (que aparece
+  # na lista de processos do servidor); o healthcheck usa a variável REDISCLI_AUTH pelo mesmo motivo.
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis  # o entrypoint próprio pula o da imagem, que é quem trocaria de root para o usuário redis
+    entrypoint: ["/bin/sh", "-c", "umask 077 && printf 'requirepass %s\\nappendonly yes\\n' \"$$REDIS_PASSWORD\" > /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    volumes:
+      - redis:/data
+    networks:
+      - interna
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+  prometheus:
+    image: prom/prometheus:v2.54.1@sha256:f6639335d34a77d9d9db382b92eeb7fc00934be8eae81dbc03b31cfe90411a94
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./observabilidade/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observabilidade/alertas.yml:/etc/prometheus/alertas.yml:ro
+      - prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - interna
+    depends_on:
+      - api
+      - alertmanager
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0@sha256:e13b6ed5cb929eeaee733479dce55e10eb3bc2e9c4586c705a4e8da41e5eacf5
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrada.sh"]
+    volumes:
+      - ./observabilidade/alertmanager.yml.modelo:/etc/alertmanager/alertmanager.yml.modelo:ro
+      - ./observabilidade/entrada.sh:/etc/alertmanager/entrada.sh:ro
+      - alertmanager:/alertmanager
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks:
+      - interna
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+  grafana:
+    image: grafana/grafana:11.2.0@sha256:408afb9726de5122b00a2576763a8a57a3c86d5b0eff5305bc994ceb3eb96c3f
+    # Sem a senha o contêiner se recusa a subir (o padrão admin/admin do Grafana nunca é usado).
+    entrypoint: ["/bin/sh", "-c", "[ -n \"$$GF_SECURITY_ADMIN_PASSWORD\" ] || { echo 'falta GRAFANA_ADMIN_PASSWORD' >&2; exit 1; }; exec /run.sh"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./observabilidade/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observabilidade/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observabilidade/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - interna
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *logs
+
+networks:
+  interna:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  dados:
+  redis:
+  prometheus:
+  alertmanager:
+  grafana:
+  caddy-dados:
+  caddy-config:

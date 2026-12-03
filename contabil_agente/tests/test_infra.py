@@ -333,13 +333,24 @@ def _chaves_do_templatefile(texto):
     return set(re.findall(r"^\s+([a-z_]+)\s+=", texto[inicio:texto.index("})", inicio)], re.M))
 
 
+_EXPRESSAO_DO_MODELO = r"\$\{(?:indent\((\d+), ([a-z_]+)\)|([a-z_]+))\}"
+
+
 def _cloud_init_gerado():
     modelo = ler("infra/oci/cloud-init.yaml.tftpl")
-    # só interpolação simples (${nome}), sem diretiva nem escape: assim esta leitura dá o mesmo que o templatefile
+    # só ${nome} e ${indent(N, nome)}, sem diretiva nem escape: assim esta leitura dá o mesmo que o templatefile
     assert "%{" not in modelo and "$${" not in modelo
-    assert len(re.findall(r"\$\{", modelo)) == len(re.findall(r"\$\{[a-z_]+\}", modelo))
-    nomes = set(re.findall(r"\$\{([a-z_]+)\}", modelo))
-    return nomes, re.sub(r"\$\{([a-z_]+)\}", lambda m: f"exemplo-{m.group(1)}", modelo)
+    assert len(re.findall(r"\$\{", modelo)) == len(re.findall(_EXPRESSAO_DO_MODELO, modelo))
+    nomes = {m.group(2) or m.group(3) for m in re.finditer(_EXPRESSAO_DO_MODELO, modelo)}
+    valores = {n: f"exemplo-{n}" for n in nomes}
+    valores["agente"] = ler("infra/oci/servidor/agente.py")  # o arquivo de verdade, como o servidor.tf passa
+
+    def trocar(m):
+        if m.group(1):  # indent() do Terraform: espaços no começo de toda linha menos a primeira
+            return ("\n" + " " * int(m.group(1))).join(valores[m.group(2)].split("\n"))
+        return valores[m.group(3)]
+
+    return nomes, re.sub(_EXPRESSAO_DO_MODELO, trocar, modelo)
 
 
 def test_cloud_init_usa_exatamente_as_variaveis_que_o_terraform_passa():
@@ -379,6 +390,35 @@ def test_cloud_init_endurece_o_ssh_e_instala_ferramentas_conferidas():
     assert posicoes == sorted(posicoes), ordem
 
 
+def test_cloud_init_instala_o_agente_de_implantacao_e_o_roda_a_cada_5_minutos():
+    _, gerado = _cloud_init_gerado()
+    config = yaml.safe_load(gerado)
+    arquivos = {a["path"]: a for a in config["write_files"]}
+    # o agente que o servidor roda é, byte a byte, o arquivo testado em test_implantacao_agente.py
+    assert arquivos["/usr/local/lib/sovereign/agente.py"]["content"] == ler("infra/oci/servidor/agente.py")
+    servico = arquivos["/etc/systemd/system/sovereign-implantar.service"]["content"].splitlines()
+    assert "ExecStart=/usr/bin/python3 /usr/local/lib/sovereign/agente.py" in servico and "Requires=docker.service" in servico
+    temporizador = arquivos["/etc/systemd/system/sovereign-implantar.timer"]["content"].splitlines()
+    assert "OnUnitInactiveSec=5min" in temporizador and "WantedBy=timers.target" in temporizador
+    preparar = arquivos["/usr/local/sbin/sovereign-preparar"]["content"]
+    assert preparar.index("systemctl enable --now docker") < preparar.index("systemctl enable --now sovereign-implantar.timer")
+    # o netfilter-persistent reaplicado apaga as regras do Docker: o Docker reinicia junto e depois dele
+    depois = arquivos["/etc/systemd/system/docker.service.d/20-depois-do-firewall.conf"]["content"].splitlines()
+    assert "PartOf=netfilter-persistent.service" in depois and "After=netfilter-persistent.service" in depois
+    configuracao = arquivos["/etc/sovereign/implantacao.env"]["content"]
+    for chave in ("DOMINIO", "IMAGEM", "IDENTIDADE_DO_CI", "EMISSOR_DO_CI", "REGIAO", "COFRE", "SEGREDO_GERADO", "TOPICO", "OCI_CLI"):
+        assert re.search(rf"^{chave}=\S+$", configuracao, re.M), chave  # tudo o que Configuracao.ler() exige
+
+
+def test_cloud_init_cabe_no_limite_de_metadados_da_oracle():
+    import base64
+    import gzip
+
+    _, gerado = _cloud_init_gerado()
+    # o servidor.tf manda base64gzip(...): os metadados da instância somam no máximo 32 mil bytes, com a chave SSH junto
+    assert len(base64.b64encode(gzip.compress(gerado.encode("utf-8")))) < 28_000
+
+
 def test_cloud_init_impede_os_conteineres_de_chegar_aos_metadados_sem_mexer_no_firewall_da_imagem():
     _, gerado = _cloud_init_gerado()
     config = yaml.safe_load(gerado)
@@ -415,9 +455,11 @@ def test_scripts_do_cloud_init_passam_no_bash_n(tmp_path):
         r = subprocess.run([bash, "-n", str(arquivo)], capture_output=True, text=True)
         assert r.returncode == 0, (a["path"], r.stderr)
         assert a["content"].splitlines()[1:2] and "set -euo pipefail" in a["content"], a["path"]
-    teste = RAIZ / "infra" / "oci" / "testes" / "firewall.sh"  # o teste do firewall que o CI roda
-    r = subprocess.run([bash, "-n", str(teste)], capture_output=True, text=True)
-    assert r.returncode == 0 and b"\r" not in teste.read_bytes(), r.stderr
+    testes = sorted((RAIZ / "infra" / "oci" / "testes").glob("*.sh"))  # os testes de rede que o CI roda como root
+    assert {t.name for t in testes} >= {"firewall.sh", "implantacao_e2e.sh", "rede-de-teste.sh"}
+    for teste in testes:
+        r = subprocess.run([bash, "-n", str(teste)], capture_output=True, text=True)
+        assert r.returncode == 0 and b"\r" not in teste.read_bytes(), (teste.name, r.stderr)
 
 
 def test_terraform_sem_estado_sem_credencial_e_com_o_provedor_fixado():
@@ -453,4 +495,143 @@ def test_ci_confere_a_infra_sem_falar_com_a_oracle():
     # o firewall do cloud-init é testado no runner contra regras equivalentes às da imagem, e é o último passo do job
     ultimo = infra["steps"][-1]["run"]
     assert ultimo.startswith("sudo bash testes/firewall.sh") and "sovereign-firewall-conteineres" in ultimo
-    assert "testes/firewall.sh" in passos.split("shellcheck", 1)[1]  # o teste passa no shellcheck também
+    assert '"$GITHUB_WORKSPACE"/infra/oci/testes/*.sh' in passos.split("shellcheck", 1)[1]  # os testes de rede também
+
+
+# ----------------------------------------------------------------------------- pacote de execução (implantacao/)
+def test_pilha_de_producao_so_o_caddy_recebe_da_internet_e_as_imagens_sao_fixadas():
+    servicos = yaml.safe_load(ler("implantacao/compose.yml"))["services"]
+    assert set(servicos) == {"caddy", "api", "worker-documentos", "redis", "prometheus", "alertmanager", "grafana"}
+    for nome, s in servicos.items():  # da internet só o Caddy, em 80 e 443; o resto, no máximo em 127.0.0.1
+        portas = s.get("ports", [])
+        assert portas == ["80:80", "443:443"] if nome == "caddy" else all(p.startswith("127.0.0.1:") for p in portas), nome
+    assert servicos["api"]["image"].startswith("${IMAGEM_DA_APLICACAO:?")  # a da aplicação vem do agente, por digest
+    for nome in ("caddy", "redis", "prometheus", "alertmanager", "grafana"):
+        assert re.fullmatch(r"[a-z/]+:[\w.-]+@sha256:[0-9a-f]{64}", servicos[nome]["image"]), nome
+    dev = yaml.safe_load(ler("docker-compose.yml"))["services"]
+    for nome in ("prometheus", "alertmanager", "grafana"):  # as mesmas versões que o job de observabilidade testa
+        assert servicos[nome]["image"].split("@")[0] == dev[nome]["image"], nome
+
+
+def test_pilha_de_producao_endurecida_e_sem_segredo_na_linha_de_comando():
+    servicos = yaml.safe_load(ler("implantacao/compose.yml"))["services"]
+    for nome, s in servicos.items():
+        assert "no-new-privileges:true" in s["security_opt"] and s["cap_drop"] == ["ALL"], nome
+    assert servicos["caddy"]["cap_add"] == ["NET_BIND_SERVICE"]
+    # o IP do cliente que o Caddy repassa só é aceito vindo do próprio Caddy (o limite de login é por IP)
+    assert servicos["caddy"]["networks"]["interna"]["ipv4_address"] == servicos["api"]["environment"]["FORWARDED_ALLOW_IPS"]
+    assert servicos["api"]["environment"]["HTTPS_ONLY"] == "1"
+    # a aplicação recebe só os segredos que usa, um por um; nenhum serviço recebe o arquivo inteiro
+    assert all("env_file" not in s for s in servicos.values())
+    segredos_da_app = {n for n, v in servicos["api"]["environment"].items() if str(v).startswith("${")}
+    assert segredos_da_app == {"JWT_SECRET", "AUDIT_HMAC_KEY", "GOVERNANCA_DSA_KEY", "ADMIN_USERNAME", "ADMIN_PASSWORD",
+                               "ADMIN_TENANT", "GROQ_API_KEY"}
+    assert servicos["worker-documentos"]["environment"] == servicos["api"]["environment"]
+    redis = json.dumps(servicos["redis"])
+    assert "--requirepass" not in redis and "REDISCLI_AUTH" in redis and servicos["redis"]["user"] == "redis"
+    assert servicos["grafana"]["environment"]["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
+    for nome, s in servicos.items():  # o que o compose monta existe no pacote (implantacao/ e observabilidade/ na imagem)
+        for volume in s.get("volumes", []):
+            origem = volume.split(":")[0]
+            if origem.startswith("./"):
+                assert (RAIZ / "implantacao" / origem[2:]).exists() or (RAIZ / origem[2:]).exists(), (nome, origem)
+
+
+def test_caddy_so_https_com_hsts_sem_admin_e_sem_metrics_nem_identidade_do_cliente():
+    caddy = ler("implantacao/Caddyfile")
+    assert "{$DOMINIO} {" in caddy and "protocols h1 h2" in caddy and "admin off" in caddy
+    assert int(re.search(r'Strict-Transport-Security "max-age=(\d+)', caddy).group(1)) >= 31536000
+    assert "respond /metrics 404" in caddy and "reverse_proxy api:8000" in caddy
+    for cabecalho in ("X-User-ID", "X-Tenant-ID", "X-User-Roles"):
+        assert f"header_up -{cabecalho}" in caddy
+
+
+def test_imagem_leva_o_pacote_de_execucao_assinado_junto_com_o_codigo():
+    d = ler("Dockerfile")
+    assert "COPY implantacao /opt/implantacao" in d and "COPY observabilidade /opt/implantacao/observabilidade" in d
+    assert d.index("COPY implantacao") < d.index("USER app") and "/opt/implantacao" not in d.split("chown", 1)[1]
+    assert 'LABEL org.opencontainers.image.source="https://github.com/matheusStark25/sovereign-accounting-agent"' in d
+    assert "implantacao" not in ler(".dockerignore")
+
+
+def test_pilha_de_producao_so_usa_variaveis_que_o_agente_entrega():
+    import importlib.util
+
+    # nome próprio: o test_implantacao_agente.py registra o dele como "agente_implantacao"
+    spec = importlib.util.spec_from_file_location("agente_implantacao_variaveis", RAIZ / "infra" / "oci" / "servidor" / "agente.py")
+    agente = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = agente  # o dataclass do agente procura o próprio módulo
+    spec.loader.exec_module(agente)
+    compose = ler("implantacao/compose.yml")
+    usadas = re.findall(r"(?<!\$)\$\{([A-Z_]+)(:?[?-])?", compose)
+    # o que o agente grava no arquivo de segredos (montar_segredos), o DOMINIO da configuração e a imagem pelo digest
+    entregues = (set(agente.DIGITADOS_OBRIGATORIOS.values()) | set(agente.DIGITADOS_OPCIONAIS.values())
+                 | set(agente.CAMPOS_GERADOS) | {"ADMIN_USERNAME", "ADMIN_TENANT", "DOMINIO", "IMAGEM_DA_APLICACAO"})
+    assert {nome for nome, _ in usadas} <= entregues
+    for nome, modo in usadas:  # obrigatória falha na subida em vez de virar vazio; só a opcional do agente tem padrão
+        assert modo == (":-" if nome in agente.DIGITADOS_OPCIONAIS.values() else ":?"), nome
+
+
+# ----------------------------------------------------------------------------- implantação de ponta a ponta no CI
+def _e2e():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("implantacao_e2e", RAIZ / "infra" / "oci" / "testes" / "implantacao_e2e.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def test_ci_implanta_de_ponta_a_ponta_a_mesma_imagem_testada_nas_duas_arquiteturas():
+    imagem = yaml.safe_load(ler(".github/workflows/ci.yml"))["jobs"]["imagem"]
+    passos = [str(p.get("run", "")) for p in imagem["steps"]]
+
+    def indice(trecho):
+        return next(i for i, p in enumerate(passos) if trecho in p)
+
+    e2e = indice("sudo bash infra/oci/testes/implantacao_e2e.sh localhost:5000/sovereign-accounting-agent")
+    # a imagem que passou pela busca, pelo /health e pelo trivy, em cada perna da matriz (a arm64 é a do servidor), em
+    # pull request também; nada de construir outra
+    assert indice("buildx build") < indice("consultar-legislacao") < indice("/health") < indice("trivy image") < e2e
+    assert "if" not in imagem["steps"][e2e] and imagem["steps"][e2e]["timeout-minutes"] <= 30
+    roteiro = passos[e2e]
+    assert "docker tag sovereign-accounting-agent:ci localhost:5000/sovereign-accounting-agent:teste" in roteiro
+    assert "build" not in re.findall(r"docker (\w+)", roteiro)
+    assert re.search(r"registry:[\d.]+@sha256:[0-9a-f]{64}", roteiro) and "-p 127.0.0.1:5000:5000" in roteiro
+    # o contêiner do passo do /health sai antes: a pilha de produção não pode ter nada na porta 8000
+    assert "docker rm -f api" in passos[indice("/health")]
+    anotacao = next(p for p in imagem["steps"] if "implantacao.log" in str(p.get("run", "")) and p.get("if") == "failure()")
+    assert "::error title=implantação de ponta a ponta falhou" in anotacao["run"]
+
+
+def test_e2e_monta_o_servidor_em_volta_da_pilha_e_o_controle_vem_antes_do_firewall():
+    linhas = [linha.strip() for linha in ler("infra/oci/testes/implantacao_e2e.sh").splitlines()
+              if linha.strip() and not linha.strip().startswith("#")]
+
+    def posicao(trecho):
+        return next(i for i, linha in enumerate(linhas) if trecho in linha)
+
+    # sem o controle (o contêiner chega aos metadados antes do firewall), o "não alcança" do teste de fumaça poderia passar
+    # por acaso; as regras da imagem da Oracle e o firewall do cloud-init valem antes de a pilha subir
+    ordem = ["set -euo pipefail", '"$pasta/rede-de-teste.sh"', 'implantacao_e2e.py" firewall', "metadados_falsos",
+             "rede_a_parte internet net", "wget -q -T 5 -O - http://169.254.169.254/", "regras_da_imagem_da_oracle",
+             '"$firewall" --aplicar', 'implantacao_e2e.py" pilha']
+    posicoes = [posicao(trecho) for trecho in ordem]
+    assert posicoes == sorted(posicoes), ordem
+    e2e = _e2e()
+    assert f"rede_a_parte internet net {e2e.SERVIDOR_VISTO_DE_FORA} " in linhas[posicao("rede_a_parte internet net")]
+
+
+def test_e2e_usa_o_firewall_que_o_cloud_init_grava_e_confere_o_que_a_pilha_promete():
+    e2e = _e2e()
+    _, gerado = _cloud_init_gerado()
+    gravado = {a["path"]: a for a in yaml.safe_load(gerado)["write_files"]}[e2e.FIREWALL]["content"]
+    assert e2e.firewall_do_cloud_init(ler("infra/oci/cloud-init.yaml.tftpl")) == gravado
+    servicos = yaml.safe_load(ler("implantacao/compose.yml"))["services"]
+    # de fora: abertas só as do Caddy; fechadas a API, o Redis e todas as que a observabilidade publica em 127.0.0.1
+    assert [int(p.split(":")[0]) for p in servicos["caddy"]["ports"]] == list(e2e.PORTAS_PUBLICAS)
+    locais = {int(p.split(":")[1]) for s in servicos.values() for p in s.get("ports", []) if p.startswith("127.0.0.1:")}
+    assert locais | {8000, 6379} == set(e2e.PORTAS_FECHADAS)
+    assert f'Strict-Transport-Security "{e2e.HSTS}"' in ler("implantacao/Caddyfile")
+    # o teste de fumaça que decide a volta para a versão anterior no servidor é o mesmo que roda aqui
+    assert "agente.teste_de_fumaca(" in ler("infra/oci/testes/implantacao_e2e.py")

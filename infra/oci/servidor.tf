@@ -5,8 +5,8 @@
 # - a regra que impede os contêineres de alcançar o serviço de metadados;
 # - o Docker e o cosign.
 # O firewall que vem na imagem fica como está: as portas 80 e 443 chegam ao Caddy como porta publicada do Docker. O
-# agente que implanta a imagem assinada pelo CI, puxada pelo próprio servidor (sem credencial da nuvem no GitHub), entra
-# na etapa seguinte.
+# agente de implantação (servidor/agente.py) roda a cada 5 minutos: confere o firewall, puxa do GHCR a imagem assinada
+# pelo CI (sem credencial da nuvem no GitHub), implanta, roda o teste de fumaça e volta sozinho se ele falhar.
 
 data "oci_core_images" "ubuntu" {
   compartment_id           = var.tenancy_ocid
@@ -62,7 +62,10 @@ resource "oci_core_instance" "servidor" {
       identidade_do_ci = var.identidade_do_ci
       regiao           = var.region
       cofre            = oci_kms_vault.cofre.id
+      segredo_gerado   = oci_vault_secret.gerado.id
+      topico           = oci_ons_notification_topic.alertas.id
       disco_de_dados   = local.dispositivo_de_dados
+      agente           = file("${path.module}/servidor/agente.py")
     }))
   }
 

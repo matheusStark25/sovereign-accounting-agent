@@ -109,8 +109,12 @@ resource "time_sleep" "politica_dos_discos" {
   create_duration = "90s"
 }
 
-# Menor permissão: ler os segredos deste cofre e atualizar só o dos gerados (a nova versão é cifrada com a chave mestra,
-# por isso o uso da chave, só desta).
+# Menor permissão:
+# - ler os segredos deste cofre e atualizar só o dos gerados (a nova versão é cifrada com a chave mestra, por isso o uso
+#   da chave, só desta);
+# - publicar avisos no tópico. O Notifications não tem variável por tópico, só as gerais: a permissão fica limitada à
+#   operação de publicar (request.permission), no compartimento, que só tem o tópico da demonstração. Sem assinar nem
+#   mexer em assinaturas.
 resource "oci_identity_policy" "servidor" {
   compartment_id = local.compartimento
   name           = "${local.nome}-servidor"
@@ -121,5 +125,6 @@ resource "oci_identity_policy" "servidor" {
     "Allow dynamic-group ${oci_identity_dynamic_group.servidor.name} to read secret-bundles in compartment id ${local.compartimento} where target.vault.id = '${oci_kms_vault.cofre.id}'",
     "Allow dynamic-group ${oci_identity_dynamic_group.servidor.name} to use secrets in compartment id ${local.compartimento} where target.secret.name = '${local.segredo_gerado}'",
     "Allow dynamic-group ${oci_identity_dynamic_group.servidor.name} to use keys in compartment id ${local.compartimento} where target.key.id = '${oci_kms_key.mestra.id}'",
+    "Allow dynamic-group ${oci_identity_dynamic_group.servidor.name} to use ons-topics in compartment id ${local.compartimento} where request.permission = 'ONS_TOPIC_PUBLISH'",
   ]
 }

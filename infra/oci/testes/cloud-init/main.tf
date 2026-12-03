@@ -11,6 +11,9 @@ output "cloud_init" {
     identidade_do_ci = "https://github.com/example/sovereign-accounting-agent/.github/workflows/ci.yml@refs/heads/main"
     regiao           = "us-ashburn-1"
     cofre            = "ocid1.vault.oc1.iad.exemplo"
+    segredo_gerado   = "ocid1.vaultsecret.oc1.iad.exemplo"
+    topico           = "ocid1.onstopic.oc1.iad.exemplo"
     disco_de_dados   = "/dev/oracleoci/oraclevdb"
+    agente           = file("${path.module}/../../servidor/agente.py")
   })
 }

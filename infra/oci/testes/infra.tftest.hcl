@@ -176,10 +176,14 @@ run "segredos_so_no_vault_e_servidor_com_a_menor_permissao" {
     error_message = "Os segredos digitados são os cinco esperados."
   }
   assert {
-    condition = length(oci_identity_policy.servidor.statements) == 3 && alltrue([
-      for s in oci_identity_policy.servidor.statements : length(regexall(" where target\\.(vault|secret|key)\\.", s)) == 1 && length(regexall("(?i) manage ", s)) == 0
+    condition = length(oci_identity_policy.servidor.statements) == 4 && alltrue([
+      for s in oci_identity_policy.servidor.statements : length(regexall(" where (target\\.(vault|secret|key)\\.|request\\.permission = 'ONS_TOPIC_PUBLISH')", s)) == 1 && length(regexall("(?i) manage ", s)) == 0
     ])
-    error_message = "Cada permissão do servidor é limitada a um cofre, um segredo ou uma chave, e nenhuma é 'manage'."
+    error_message = "Cada permissão do servidor é limitada a um cofre, um segredo, uma chave ou só a publicar no tópico, e nenhuma é 'manage'."
+  }
+  assert {
+    condition     = contains(oci_identity_policy.servidor.statements, "Allow dynamic-group ${oci_identity_dynamic_group.servidor.name} to use ons-topics in compartment id ${oci_identity_compartment.demo.id} where request.permission = 'ONS_TOPIC_PUBLISH'")
+    error_message = "O servidor publica avisos no tópico e mais nada no Notifications."
   }
   assert {
     condition     = oci_identity_dynamic_group.servidor.matching_rule == "ALL {instance.compartment.id = '${oci_identity_compartment.demo.id}'}"

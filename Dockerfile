@@ -3,6 +3,9 @@
 # e por isso roda numa máquina com tela (veja o README, seção RPA).
 FROM python:3.12-slim
 
+# liga o pacote do GitHub Container Registry a este repositório (ele herda as permissões de acesso do repositório)
+LABEL org.opencontainers.image.source="https://github.com/matheusStark25/sovereign-accounting-agent"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -34,6 +37,12 @@ COPY rules ./rules
 # modelo de embeddings, e a busca padrão precisa também do cross-encoder (sem ele, a API sobe com a busca desligada).
 RUN python -m agente_v2.cli baixar-modelos \
     && python -m agente_v2.cli indexar-legislacao
+
+# Pacote de execução da demonstração na nuvem (compose de produção, Caddyfile e a configuração da observabilidade): o
+# agente do servidor tira esta pasta da própria imagem assinada, então o que roda e como roda vêm do mesmo commit. É do
+# root e só para leitura; a aplicação não usa.
+COPY implantacao /opt/implantacao
+COPY observabilidade /opt/implantacao/observabilidade
 
 RUN useradd --system --uid 10001 --create-home app \
     && mkdir -p /data \

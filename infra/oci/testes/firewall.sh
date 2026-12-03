@@ -18,26 +18,14 @@ falha() {
   exit 1
 }
 
-rede_a_parte() { # nome, interface do lado do servidor, endereço do servidor, endereço da rede
-  ip netns add "$1"
-  ip link add "$2" type veth peer name "$2-ns"
-  ip link set "$2-ns" netns "$1"
-  ip addr add "$3/30" dev "$2"
-  ip link set "$2" up
-  ip netns exec "$1" ip link set lo up
-  ip netns exec "$1" ip addr add "$4/30" dev "$2-ns"
-  ip netns exec "$1" ip link set "$2-ns" up
-  ip netns exec "$1" ip route add default via "$3"
-}
+# rede_a_parte, metadados_falsos e regras_da_imagem_da_oracle (o shellcheck confere o arquivo à parte)
+# shellcheck source=/dev/null
+. "$(dirname "$0")/rede-de-teste.sh"
 
 # os metadados fora do servidor, com o endereço de verdade do OCI
-rede_a_parte metadados md 10.250.0.1 10.250.0.2
-ip netns exec metadados ip addr add 169.254.169.254/32 dev md-ns
-ip route add 169.254.169.254/32 via 10.250.0.2
-mkdir -p /tmp/metadados /tmp/servidor
-echo identidade-da-instancia > /tmp/metadados/index.html
+metadados_falsos
+mkdir -p /tmp/servidor
 echo porta-do-servidor > /tmp/servidor/index.html
-ip netns exec metadados python3 -m http.server 80 --bind 169.254.169.254 --directory /tmp/metadados >/dev/null 2>&1 &
 
 # um cliente da internet
 rede_a_parte internet net 10.251.0.1 10.251.0.2
@@ -56,13 +44,7 @@ de_fora http://10.251.0.1/ | grep -q caddy || falha "controle: a porta publicada
 de_fora http://10.251.0.1:8081/ | grep -q porta-do-servidor || falha "controle: a porta do servidor não chegou de fora"
 do_conteiner http://169.254.169.254/ | grep -q identidade-da-instancia || falha "controle: o contêiner não chegou aos metadados"
 
-# regras equivalentes às da imagem da Oracle (o Docker já pôs as dele no começo do FORWARD, como acontece no servidor)
-iptables -A INPUT -m state --state RELATED,ESTABLISHED -j ACCEPT
-iptables -A INPUT -p icmp -j ACCEPT
-iptables -A INPUT -i lo -j ACCEPT
-iptables -A INPUT -p tcp -m state --state NEW -m tcp --dport 22 -j ACCEPT
-iptables -A INPUT -j REJECT --reject-with icmp-host-prohibited
-iptables -A FORWARD -j REJECT --reject-with icmp-host-prohibited
+regras_da_imagem_da_oracle
 
 # o firewall do servidor, o mesmo script do cloud-init
 bash "$script" --aplicar

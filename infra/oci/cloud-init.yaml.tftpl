@@ -64,6 +64,15 @@ write_files:
       [Unit]
       RequiresMountsFor=/var/lib/sovereign
       AssertPathIsMountPoint=/var/lib/sovereign
+  # Quando o netfilter-persistent é reaplicado (numa atualização do pacote, por exemplo), o iptables-restore apaga as
+  # regras do Docker e os contêineres ficam sem rede. Com o PartOf, o Docker reinicia junto e põe as regras de volta (o
+  # live-restore segura os contêineres); o After garante a ordem. O agente confere de novo a cada 5 minutos.
+  - path: /etc/systemd/system/docker.service.d/20-depois-do-firewall.conf
+    permissions: "0644"
+    content: |
+      [Unit]
+      After=netfilter-persistent.service
+      PartOf=netfilter-persistent.service
 
   # Configuração do agente de implantação (sem segredo).
   - path: /etc/sovereign/implantacao.env
@@ -75,7 +84,38 @@ write_files:
       EMISSOR_DO_CI=https://token.actions.githubusercontent.com
       REGIAO=${regiao}
       COFRE=${cofre}
+      SEGREDO_GERADO=${segredo_gerado}
+      TOPICO=${topico}
       OCI_CLI=ghcr.io/oracle/oci-cli:20261111@sha256:2127c2f50ee1353fa78cbf538ab91ffaccc0d02b6d0b4144530cef6ee69709f5
+
+  # O agente de implantação (infra/oci/servidor/agente.py): a cada 5 minutos confere o firewall, a assinatura da imagem
+  # da main e, se houver versão nova assinada, implanta, roda o teste de fumaça e volta sozinho se ele falhar.
+  - path: /usr/local/lib/sovereign/agente.py
+    permissions: "0750"
+    content: |
+      ${indent(6, agente)}
+  - path: /etc/systemd/system/sovereign-implantar.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Sovereign: confere o firewall e a imagem assinada, implanta e testa
+      Requires=docker.service
+      After=docker.service network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/python3 /usr/local/lib/sovereign/agente.py
+      TimeoutStartSec=3600
+  - path: /etc/systemd/system/sovereign-implantar.timer
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Sovereign: agente de implantação a cada 5 minutos
+      [Timer]
+      OnBootSec=2min
+      OnUnitInactiveSec=5min
+      [Install]
+      WantedBy=timers.target
 
   - path: /usr/local/sbin/sovereign-preparar
     permissions: "0750"
@@ -90,6 +130,8 @@ write_files:
       /usr/local/sbin/sovereign-instalar-ferramentas
       systemctl enable --now docker
       /usr/local/sbin/sovereign-firewall-conteineres --conferir
+      systemctl daemon-reload
+      systemctl enable --now sovereign-implantar.timer
       echo "servidor preparado"
 
   - path: /usr/local/sbin/sovereign-preparar-disco

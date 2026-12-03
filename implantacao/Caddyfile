@@ -1,0 +1,30 @@
+# Caddy da demonstração: HTTPS automático para o domínio em DOMINIO (Let's Encrypt, desafio HTTP-01 na porta 80, que
+# também redireciona para o HTTPS). Só ele recebe conexão da internet; a API fica na rede interna.
+{
+	# o HTTP/3 usa UDP 443, que a rede não abre: só HTTP/1.1 e HTTP/2
+	servers {
+		protocols h1 h2
+	}
+	# sem a API de administração do Caddy: configuração nova só com a imagem nova (assinada)
+	admin off
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	# as métricas da API ficam na rede interna (o Prometheus lê direto do contêiner)
+	respond /metrics 404
+	reverse_proxy api:8000 {
+		# identidade nunca vem do cliente (a API usa o token)
+		header_up -X-User-ID
+		header_up -X-Tenant-ID
+		header_up -X-User-Roles
+	}
+	log {
+		output stdout
+		format json
+	}
+}

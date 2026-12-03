@@ -100,6 +100,7 @@ jobs:
     # em todos os trechos das leis, e emulada levaria dezenas de minutos). O arm64 é o processador do servidor da demonstração
     # (Ampere A1 da Oracle): a imagem dele leva as rodas arm64 (onnxruntime, tokenizers, sqlite-vec) e os mesmos dois modelos
     # da x86 (o reclassificador em uint8 x uint8 não satura no AVX2 e dá contas inteiras exatas no ARM), e a busca roda nela.
+    # No fim, a mesma imagem sobe na pilha de produção, como no servidor, e passa pelo teste de fumaça do agente.
     name: imagem (${{ matrix.arquitetura }})
     strategy:
       fail-fast: false
@@ -146,7 +147,7 @@ jobs:
             -e AUDIT_HMAC_KEY=ci-hmac-de-teste-com-mais-de-32-caracteres-0000 \
             -e GOVERNANCA_DSA_KEY="$(docker run --rm sovereign-accounting-agent:ci python -m agente_v2.cli gerar-chave-governanca | tail -1 | cut -d= -f2-)" \
             sovereign-accounting-agent:ci
-          for i in $(seq 1 30); do curl -fsS http://localhost:8000/health && exit 0; sleep 2; done
+          for i in $(seq 1 30); do curl -fsS http://localhost:8000/health && { docker rm -f api > /dev/null; exit 0; }; sleep 2; done
           docker logs api
           exit 1
       - name: Vulnerabilidades da imagem (trivy, HIGH e CRITICAL que já têm correção)
@@ -156,6 +157,26 @@ jobs:
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress sovereign-accounting-agent:ci
           trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress --skip-db-update \
             --exit-code 1 --format json --output /saida/trivy.json sovereign-accounting-agent:ci
+      - name: A implantação de ponta a ponta, como no servidor (pilha de produção atrás do Caddy e o teste de fumaça do agente)
+        # Esta mesma imagem vai para um registro local e sobe pelo digest com o compose e o Caddyfile que estão dentro dela.
+        # Em volta fica o que o servidor da Oracle tem: as regras da imagem da Oracle, o firewall dos contêineres do
+        # cloud-init, um "serviço de metadados" no endereço de verdade e um cliente da "internet" (testes/implantacao_e2e.sh).
+        # O firewall fica no runner até o fim do job; nada depois deste passo precisa receber conexão.
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          docker run -d --name registro -p 127.0.0.1:5000:5000 \
+            registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+          docker tag sovereign-accounting-agent:ci localhost:5000/sovereign-accounting-agent:teste
+          docker push -q localhost:5000/sovereign-accounting-agent:teste
+          sudo bash infra/oci/testes/implantacao_e2e.sh localhost:5000/sovereign-accounting-agent 2>&1 | tee implantacao.log
+      - name: Falha da implantação de ponta a ponta como anotação
+        if: failure()
+        run: |
+          [ -f implantacao.log ] || exit 0
+          corpo=$(tail -n 70 implantacao.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=implantação de ponta a ponta falhou em ${{ matrix.arquitetura }}::${corpo}"
       - name: Achados do trivy como anotação
         if: failure()
         run: |
@@ -412,7 +433,7 @@ jobs:
               (pathlib.Path(sys.argv[2]) / pathlib.Path(a["path"]).name).write_text(a["content"], encoding="utf-8")
               print(a["path"])
           EOF
-          shellcheck --severity=style "$RUNNER_TEMP"/scripts/* "$GITHUB_WORKSPACE/infra/oci/testes/firewall.sh"
+          shellcheck --severity=style "$RUNNER_TEMP"/scripts/* "$GITHUB_WORKSPACE"/infra/oci/testes/*.sh
       - name: O firewall do servidor contra regras equivalentes às da imagem da Oracle (Caddy alcançável, metadados não)
         # por último: o teste deixa no runner o firewall da imagem (só SSH entra), e nada depois dele precisa receber conexão
         run: sudo bash testes/firewall.sh "$RUNNER_TEMP/scripts/sovereign-firewall-conteineres"
