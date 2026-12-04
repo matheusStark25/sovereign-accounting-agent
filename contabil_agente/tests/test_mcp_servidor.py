@@ -181,3 +181,77 @@ def test_processo_de_verdade_pelo_cli_so_escreve_json_rpc_na_saida():
     assert [r["id"] for r in respostas] == [1, 2, 3]
     assert respostas[2]["result"]["isError"] is False
     assert "INSS" in respostas[2]["result"]["content"][0]["text"]
+
+
+# --- Era moderna do protocolo (2026-07-28): sem handshake, versão e capacidades no _meta de cada pedido ---
+
+MODERNO = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+           "io.modelcontextprotocol/clientInfo": {"name": "teste", "version": "1"},
+           "io.modelcontextprotocol/clientCapabilities": {}}
+
+
+def pedido_moderno(ident, metodo, params=None, meta=None):
+    return pedido(ident, metodo, {**(params or {}), "_meta": dict(MODERNO if meta is None else meta)})
+
+
+def test_discover_anuncia_versoes_capacidades_e_identidade():
+    r = ServidorMCP(hoje=HOJE).tratar(pedido_moderno(1, "server/discover"))["result"]
+    assert r["resultType"] == "complete" and r["supportedVersions"] == ["2026-07-28"]
+    assert "tools" in r["capabilities"]
+    assert r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "sovereign-accounting-agent"
+    assert "sem refazer a conta" in r["instructions"]
+    assert isinstance(r["ttlMs"], int) and r["ttlMs"] >= 0 and r["cacheScope"] == "public"
+
+
+def test_era_moderna_lista_e_chama_sem_initialize_e_sem_estado():
+    s = ServidorMCP(hoje=HOJE)  # nenhum initialize: cada pedido traz a versão no _meta
+    lista = s.tratar(pedido_moderno(2, "tools/list"))["result"]
+    assert lista["resultType"] == "complete" and lista["cacheScope"] == "public" and lista["ttlMs"] >= 0
+    assert [f["name"] for f in lista["tools"]] == [n for n in FERRAMENTAS_EXPOSTAS if n != "consultar_legislacao"]
+    dados = {"salario": 4200, "dias_ferias": 30}
+    r = s.tratar(pedido_moderno(3, "tools/call", {"name": "calcular", "arguments": {"tipo": "ferias", "dados": dados}}))["result"]
+    esperado = json.loads(json.dumps(servico.calcular("ferias", dict(dados), hoje=HOJE), default=str))
+    assert r["resultType"] == "complete" and r["isError"] is False
+    assert r["structuredContent"]["resultado"] == esperado["resultado"]
+    assert json.loads(r["content"][0]["text"]) == r["structuredContent"]
+    assert s.versao is None  # nada foi combinado: o servidor continua sem estado
+
+
+def test_era_moderna_mantem_as_protecoes_do_chat():
+    r = ServidorMCP(hoje=HOJE).tratar(pedido_moderno(
+        4, "tools/call", {"name": "validar_identificadores", "arguments": {"itens": [{"tipo": "cpf", "valor": "529.982.247-25"}]}}))
+    texto = r["result"]["content"][0]["text"]
+    assert "529.982.247-25" not in texto and "52998224725" not in texto and "[CPF_1]" in texto
+
+
+def test_versao_moderna_que_o_servidor_nao_fala_volta_com_as_que_ele_fala():
+    meta = {**MODERNO, "io.modelcontextprotocol/protocolVersion": "2099-01-01"}
+    erro = ServidorMCP(hoje=HOJE).tratar(pedido_moderno(5, "tools/list", meta=meta))["error"]
+    assert erro["code"] == -32022 and erro["data"] == {"supported": ["2026-07-28"], "requested": "2099-01-01"}
+
+
+def test_pedido_moderno_sem_as_capacidades_do_cliente_e_malformado():
+    meta = {k: v for k, v in MODERNO.items() if not k.endswith("clientCapabilities")}
+    assert ServidorMCP(hoje=HOJE).tratar(pedido_moderno(6, "tools/list", meta=meta))["error"]["code"] == -32602
+    # o discover sem _meta também: o cliente moderno sempre manda a versão
+    assert ServidorMCP(hoje=HOJE).tratar(pedido(7, "server/discover"))["error"]["code"] == -32602
+
+
+def test_ping_e_initialize_nao_existem_na_era_moderna():
+    s = ServidorMCP(hoje=HOJE)
+    assert s.tratar(pedido_moderno(8, "ping"))["error"]["code"] == -32601
+    assert s.tratar(pedido_moderno(9, "initialize"))["error"]["code"] == -32601
+
+
+def test_cliente_das_duas_eras_sonda_com_discover_e_o_legado_continua_igual():
+    entrada = io.StringIO("\n".join(json.dumps(m) for m in (
+        pedido_moderno(1, "server/discover"),  # o cliente das duas eras sonda primeiro
+        pedido(2, "initialize", CLIENTE),      # um cliente legado, no mesmo processo, continua funcionando
+        pedido(3, "tools/list"),
+    )) + "\n")
+    saida = io.StringIO()
+    servir(entrada, saida, ServidorMCP(hoje=HOJE))
+    respostas = [json.loads(linha) for linha in saida.getvalue().splitlines()]
+    assert respostas[0]["result"]["supportedVersions"] == ["2026-07-28"]
+    assert respostas[1]["result"]["protocolVersion"] == "2025-06-18"
+    assert "resultType" not in respostas[2]["result"] and respostas[2]["result"]["tools"]

@@ -383,7 +383,10 @@ multa de FGTS 5052.8 (40% sobre saldo + depósito rescisório) e depósito resci
 
 As ferramentas do chat também ficam disponíveis para qualquer assistente que fale o
 [Model Context Protocol](https://modelcontextprotocol.io) (Claude Desktop, Claude Code, Cursor e outros). O modelo escolhe
-a ferramenta e preenche os argumentos; quem faz o trabalho é o código do sistema:
+a ferramenta e preenche os argumentos; quem faz o trabalho é o código do sistema. O servidor fala as duas eras do
+protocolo: a revisão atual, `2026-07-28` (sem estado, com a versão e as capacidades do cliente no `_meta` de cada pedido,
+`server/discover`, `resultType` e validade do cache nos resultados), e o handshake `initialize` antigo (`2025-06-18` e
+anteriores), para os clientes que ainda o usam. O cliente que aceita as duas sonda com o `server/discover` e fica na atual.
 
 | Ferramenta | O que faz |
 |---|---|

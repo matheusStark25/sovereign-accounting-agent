@@ -6,8 +6,12 @@ chat: o modelo escolhe a ferramenta e preenche os argumentos; quem calcula, vali
     python -m agente_v2.cli servidor-mcp
 
 Transporte: stdio, uma mensagem JSON-RPC 2.0 por linha, em UTF-8 (o padrão do MCP para servidor local). O protocolo que
-um servidor de ferramentas precisa é pequeno (initialize, ping, tools/list e tools/call) e está todo aqui, sem SDK: assim a
-imagem Docker e as dependências que o CI audita não mudam.
+um servidor de ferramentas precisa é pequeno e está todo aqui, sem SDK: assim a imagem Docker e as dependências que o CI
+audita não mudam. O servidor fala as duas eras do protocolo ("dual-era", na especificação 2026-07-28):
+- a moderna (2026-07-28): sem handshake e sem estado. Cada pedido traz a versão e as capacidades do cliente no ``_meta``;
+  há o ``server/discover``, todo resultado leva ``resultType`` e as listas dizem por quanto tempo valem (``ttlMs``);
+- a legada (2025-06-18 e anteriores): ``initialize``, ``ping``, ``tools/list`` e ``tools/call``, para os clientes que ainda
+  falam só ela. O cliente das duas eras sonda com o ``server/discover`` e fica na moderna.
 
 As mesmas proteções do chat valem aqui:
 - o resultado de cada ferramenta passa por ``blindar``: texto com cara de instrução escondida vira aviso;
@@ -34,7 +38,12 @@ from contabil_agente.security.injecao import AVISO_FERRAMENTA, blindar
 
 logger = logging.getLogger(__name__)
 
-VERSOES_DO_PROTOCOLO = ("2025-06-18", "2025-03-26", "2024-11-05")  # a primeira é a preferida
+VERSOES_DO_PROTOCOLO = ("2025-06-18", "2025-03-26", "2024-11-05")  # legadas, com initialize; a primeira é a preferida
+VERSOES_MODERNAS = ("2026-07-28",)  # sem handshake: a versão vem no _meta de cada pedido
+META_VERSAO = "io.modelcontextprotocol/protocolVersion"
+META_CAPACIDADES = "io.modelcontextprotocol/clientCapabilities"
+META_SERVIDOR = "io.modelcontextprotocol/serverInfo"
+VALIDADE_MS = 3_600_000  # a lista de ferramentas e a identidade não mudam enquanto o processo vive
 SERVIDOR = {"name": "sovereign-accounting-agent", "title": "Sovereign Accounting Agent", "version": "1.0.0"}
 FERRAMENTAS_EXPOSTAS = ("calcular", "tabela_vigente", "validar_identificadores", "conciliar_fechamento", "verificar_conformidade",
                          "consultar_legislacao")
@@ -45,16 +54,20 @@ INSTRUCOES = (
     "citação que vier, com o link."
 )
 
-# códigos de erro do JSON-RPC 2.0
+# códigos de erro do JSON-RPC 2.0, e o do MCP para versão que o servidor não fala (2026-07-28)
 ERRO_DE_LEITURA, PEDIDO_INVALIDO, METODO_INEXISTENTE, PARAMETROS_INVALIDOS, ERRO_INTERNO = -32700, -32600, -32601, -32602, -32603
+VERSAO_NAO_SUPORTADA = -32022
 
 
 def _resposta(ident: Any, resultado: Dict[str, Any]) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "result": resultado}
 
 
-def _erro(ident: Any, codigo: int, mensagem: str) -> Dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": ident, "error": {"code": codigo, "message": mensagem}}
+def _erro(ident: Any, codigo: int, mensagem: str, dados: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    erro: Dict[str, Any] = {"code": codigo, "message": mensagem}
+    if dados is not None:
+        erro["data"] = dados
+    return {"jsonrpc": "2.0", "id": ident, "error": erro}
 
 
 def _json_simples(valor: Any) -> Any:
@@ -87,6 +100,9 @@ class ServidorMCP:
         ident, metodo, params = mensagem["id"], mensagem["method"], mensagem.get("params") or {}
         if not isinstance(params, dict):
             return _erro(ident, PARAMETROS_INVALIDOS, "params precisa ser um objeto")
+        meta = params.get("_meta")
+        if (isinstance(meta, dict) and META_VERSAO in meta) or metodo == "server/discover":
+            return self._tratar_moderno(ident, metodo, params, meta if isinstance(meta, dict) else {})
         try:
             if metodo == "initialize":
                 return _resposta(ident, self._iniciar(params))
@@ -95,11 +111,35 @@ class ServidorMCP:
             if metodo == "tools/list":
                 return _resposta(ident, {"tools": self._lista})
             if metodo == "tools/call":
-                return self._chamar(ident, params)
+                return self._chamar(ident, params, estruturado=self.versao == "2025-06-18")  # entrou nessa versão
         except Exception as exc:  # noqa: BLE001 - um erro numa mensagem não derruba o servidor
             logger.exception("MCP: falha ao tratar %s", metodo)
             return _erro(ident, ERRO_INTERNO, f"Internal error ({type(exc).__name__})")
         return _erro(ident, METODO_INEXISTENTE, f"Method not found: {metodo}")
+
+    def _tratar_moderno(self, ident: Any, metodo: str, params: Dict[str, Any], meta: Dict[str, Any]) -> Dict[str, Any]:
+        """Pedido da era moderna (2026-07-28): sem handshake e sem estado. A versão e as capacidades vêm no ``_meta``; sem
+        elas o pedido é malformado (-32602). Versão que o servidor não fala volta com as que ele fala (-32022)."""
+        versao = meta.get(META_VERSAO)
+        if not isinstance(versao, str) or not isinstance(meta.get(META_CAPACIDADES), dict):
+            return _erro(ident, PARAMETROS_INVALIDOS, f"_meta precisa de {META_VERSAO} e {META_CAPACIDADES}")
+        if versao not in VERSOES_MODERNAS:
+            return _erro(ident, VERSAO_NAO_SUPORTADA, "Unsupported protocol version",
+                         {"supported": list(VERSOES_MODERNAS), "requested": versao})
+        try:
+            if metodo == "server/discover":
+                return _resposta(ident, {"resultType": "complete", "supportedVersions": list(VERSOES_MODERNAS),
+                                         "capabilities": {"tools": {}}, "_meta": {META_SERVIDOR: dict(SERVIDOR)},
+                                         "instructions": INSTRUCOES, "ttlMs": VALIDADE_MS, "cacheScope": "public"})
+            if metodo == "tools/list":  # sempre na mesma ordem, o que ajuda o cache do cliente
+                return _resposta(ident, {"resultType": "complete", "tools": self._lista, "ttlMs": VALIDADE_MS,
+                                         "cacheScope": "public"})
+            if metodo == "tools/call":
+                return self._chamar(ident, params, estruturado=True, moderno=True)
+        except Exception as exc:  # noqa: BLE001 - um erro numa mensagem não derruba o servidor
+            logger.exception("MCP: falha ao tratar %s", metodo)
+            return _erro(ident, ERRO_INTERNO, f"Internal error ({type(exc).__name__})")
+        return _erro(ident, METODO_INEXISTENTE, f"Method not found: {metodo}")  # ping e initialize saíram da era moderna
 
     def _iniciar(self, params: Dict[str, Any]) -> Dict[str, Any]:
         pedida = params.get("protocolVersion")
@@ -107,7 +147,7 @@ class ServidorMCP:
         return {"protocolVersion": self.versao, "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": dict(SERVIDOR), "instructions": INSTRUCOES}
 
-    def _chamar(self, ident: Any, params: Dict[str, Any]) -> Dict[str, Any]:
+    def _chamar(self, ident: Any, params: Dict[str, Any], estruturado: bool, moderno: bool = False) -> Dict[str, Any]:
         nome, argumentos = params.get("name"), params.get("arguments")
         if nome not in self._nomes:
             return _erro(ident, PARAMETROS_INVALIDOS, f"Unknown tool: {nome}")
@@ -124,8 +164,10 @@ class ServidorMCP:
         resultado = _json_simples(Pseudonimizador().ocultar_valor(resultado))
         saida: Dict[str, Any] = {"content": [{"type": "text", "text": Ferramentas.resumo_json(resultado)}],
                                  "isError": resultado.get("status") == "erro"}
-        if self.versao == "2025-06-18":  # o resultado estruturado entrou nessa versão do protocolo
+        if estruturado:
             saida["structuredContent"] = resultado
+        if moderno:
+            saida["resultType"] = "complete"
         return _resposta(ident, saida)
 
 

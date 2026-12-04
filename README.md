@@ -391,7 +391,10 @@ FGTS penalty of 5052.8 (40% of the balance plus the termination deposit) and a t
 
 The chat's tools are also available to any assistant that speaks the [Model Context Protocol](https://modelcontextprotocol.io)
 (Claude Desktop, Claude Code, Cursor and others). The model picks the tool and fills in the arguments; the system's code
-does the work:
+does the work. The server speaks both eras of the protocol: the current revision, `2026-07-28` (stateless, version and
+client capabilities in each request's `_meta`, `server/discover`, `resultType` and cache hints on results), and the older
+`initialize` handshake (`2025-06-18` and earlier) for clients that still use it. A client that supports both probes with
+`server/discover` and stays on the current revision.
 
 | Tool | What it does |
 |---|---|
