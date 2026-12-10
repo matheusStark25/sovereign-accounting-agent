@@ -176,3 +176,67 @@ def test_irrf_tabela_progressiva_e_continua_nos_limites():
         antes = imposto_pela_tabela(limite, tabela)
         depois = imposto_pela_tabela(limite + D("0.01"), tabela)
         assert abs(depois - antes) < D("0.05"), limite
+
+
+# ------------------------------------------- IRRF 2026: exemplos oficiais
+RECEITA_EXEMPLOS = ("Receita Federal, 'Exemplos de aplicação da Lei 15.270/2025': https://www.gov.br/receitafederal/"
+                    "pt-br/assuntos/meu-imposto-de-renda/tabelas/exemplos-de-aplicacao-da-lei-15-270-2025")
+RECEITA_NOTICIA = ("Receita Federal, notícia de 11/12/2025 sobre o cálculo da redução: https://www.gov.br/receitafederal/"
+                   "pt-br/assuntos/noticias/2025/dezembro/receita-federal-orienta-fontes-pagadoras-e-contribuintes-a-"
+                   "calcular-a-reducao-do-imposto-de-renda-a-partir-de-1o-de-janeiro-de-2026")
+MGI_SIPEC = ("MGI, comunicado Sipec 566295 (adequação sistêmica à Lei 15.270/2025): https://www.gov.br/servidor/pt-br/"
+             "canais_atendimento/central-sipec/comunicas-1/dezembro/comunicado-566295-adequacao-sistemica-lei-15-270-"
+             "de-26-de-novembro-de-2025.pdf")
+
+# (rendimento tributável, dedução previdenciária que o exemplo informa, IRRF oficial, fonte e exemplo)
+EXEMPLOS_OFICIAIS_IRRF_2026 = [
+    ("3036.00", "257.73", "0.00", f"{RECEITA_EXEMPLOS} - exemplo 1 (João)"),
+    ("4000.00", "373.41", "0.00", f"{RECEITA_EXEMPLOS} - exemplo 2 (José)"),
+    ("5000.00", "509.60", "0.00", f"{RECEITA_EXEMPLOS} - exemplo 3 (Maria)"),
+    ("6000.00", "649.60", "382.88", f"{RECEITA_EXEMPLOS} - exemplo 4 (Rita)"),
+    ("7607.20", "0.00", "1016.27", f"{RECEITA_EXEMPLOS} - exemplo 5 (Vera)"),
+    ("4500.00", "0.00", "0.00", f"{RECEITA_NOTICIA} - exemplo de R$ 4.500,00"),
+    ("6000.00", "0.00", "394.54", f"{RECEITA_NOTICIA} - exemplo de R$ 6.000,00"),
+    ("5000.01", "509.60", "0.00", f"{MGI_SIPEC} - exemplo 3"),
+    ("5250.00", "544.60", "89.53", f"{MGI_SIPEC} - exemplo 4"),
+    ("7350.00", "838.60", "881.91", f"{MGI_SIPEC} - exemplo 5"),
+    ("7350.01", "838.60", "881.91", f"{MGI_SIPEC} - exemplo 6"),
+]
+
+
+@pytest.mark.parametrize("rendimento,deducao,oficial,fonte", EXEMPLOS_OFICIAIS_IRRF_2026,
+                         ids=[e[3].rsplit(" - ", 1)[1] + f" R$ {e[0]}" for e in EXEMPLOS_OFICIAIS_IRRF_2026])
+def test_irrf_2026_bate_com_os_exemplos_oficiais(rendimento, deducao, oficial, fonte):
+    r = calcular_irrf_mensal(rendimento, date(2026, 1, 1), inss=deducao)
+    assert r.valor == D(oficial), fonte
+
+
+def test_irrf_2026_arredonda_imposto_e_reducao_separadamente_como_o_mgi():
+    # MGI, exemplo 5: base 7.350,00 - 838,60 = 6.511,40 -> 6.511,40 x 27,5% - 908,73 = 881,905 -> 881,91
+    # redução: 978,62 - 0,133145 x 7.350 = 0,00425 -> 0,00 ; IRRF = 881,91 - 0,00 = 881,91 (oficial).
+    # Arredondando uma vez só, no fim: 881,905 - 0,00425 = 881,90075 -> 881,90 (um centavo abaixo do oficial).
+    r = calcular_irrf_mensal("7350.00", date(2026, 1, 1), inss="838.60")
+    assert (r.imposto_tabela, r.reducao, r.valor) == (D("881.91"), D("0.00"), D("881.91"))
+
+
+def test_irrf_2026_salario_de_6500_com_arredondamento_oficial():
+    # INSS(6.500, 2026) = 121,575 + 115,3656 + 174,1716 + 300,4022 = 711,5144 -> 711,51
+    # base legal 6.500 - 711,51 = 5.788,49 -> 5.788,49 x 27,5% - 908,73 = 683,10475 -> 683,10
+    # redução 978,62 - 0,133145 x 6.500 = 113,1775 -> 113,18 ; IRRF = 683,10 - 113,18 = 569,92
+    # (o arredondamento único daria 683,10475 - 113,1775 = 569,92725 -> 569,93)
+    inss = calcular_inss("6500", C2026).valor
+    assert inss == D("711.51")
+    r = calcular_irrf_mensal("6500", C2026, inss=inss)
+    assert (r.imposto_tabela, r.reducao, r.valor) == (D("683.10"), D("113.18"), D("569.92"))
+    assert r.imposto_tabela - r.reducao == r.valor  # as parcelas mostradas fecham com o valor
+
+
+def test_folha_ferias_e_13o_usam_o_mesmo_arredondamento_oficial():
+    from contabil_agente.calc import calcular_decimo_terceiro, calcular_ferias, calcular_folha
+
+    # mesma conta do teste anterior, agora pela folha mensal
+    assert calcular_folha("6500", date(2026, 11, 1)).descontos["irrf"] == D("569.92")
+    # férias de 30 dias de R$ 3.900,00 com 1 dependente; 13º de R$ 8.800,00 (9/12) com 1 dependente: valores do
+    # gabarito independente da medição (tabelas oficiais de 2026, arredondamento dos exemplos oficiais)
+    assert calcular_ferias("3900", date(2026, 6, 1), dependentes=1).irrf == D("46.44")
+    assert calcular_decimo_terceiro("8800", 9, date(2026, 12, 1), dependentes=1).irrf == D("554.76")

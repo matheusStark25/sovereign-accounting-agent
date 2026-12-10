@@ -6,11 +6,19 @@ Ordem de cálculo (Lei 9.250/1995, art. 3º-A, §1º, e Lei 11.482/2007, art. 1�
 2. Base de cálculo = R - deduções. O motor calcula duas bases e usa a mais
    vantajosa: (a) deduções legais (INSS, dependentes, pensão alimentícia) ou
    (b) desconto simplificado.
-3. Imposto pela tabela progressiva mensal: base x alíquota - parcela a deduzir.
+3. Imposto pela tabela progressiva mensal: base x alíquota - parcela a deduzir,
+   arredondado ao centavo (metade para cima).
 4. Redução (a partir de 01/2026): R até 5.000,00 -> até 312,89 (imposto zero);
    R de 5.000,01 a 7.350,00 -> 978,62 - 0,133145 x R; acima de 7.350,00 -> nenhuma.
-   A redução nunca passa do imposto apurado no passo 3.
-5. IRRF = imposto - redução, arredondado uma única vez (metade para cima).
+   A redução é arredondada ao centavo e nunca passa do imposto do passo 3.
+5. IRRF = imposto do passo 3 - redução do passo 4.
+
+Os passos 3 e 4 arredondam cada valor ao centavo antes da subtração, como fazem os
+exemplos oficiais da Receita Federal (exemplos de aplicação da Lei 15.270/2025 e
+notícia de 11/12/2025) e do MGI (comunicado Sipec 566295). Arredondar uma vez só, no
+fim, erra por R$ 0,01 em parte da faixa de redução parcial: no exemplo do MGI de
+R$ 7.350,00, o oficial é 881,91 (881,905 -> 881,91; redução 0,00425 -> 0,00), e
+o arredondamento único daria 881,90.
 """
 
 from __future__ import annotations
@@ -93,8 +101,11 @@ def calcular_irrf_mensal(
     else:
         opcao, base, imposto = "legal", base_legal, imposto_legal
 
-    reducao = reducao_do_imposto(r, imposto, tabela)
-    valor = q2(max(ZERO, imposto - reducao))
+    # imposto e redução vão ao centavo cada um, antes da subtração (como nos exemplos oficiais).
+    # q2(min(redução, imposto)) == min(q2(redução), q2(imposto)), porque q2 não inverte a ordem.
+    imposto = q2(imposto)
+    reducao = q2(reducao_do_imposto(r, imposto, tabela))
+    valor = max(ZERO, imposto - reducao)
 
     return ResultadoIrrf(
         competencia=competencia,
