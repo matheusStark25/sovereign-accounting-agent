@@ -65,7 +65,7 @@ rate limiter's memory and are forgotten after a minute of inactivity.
 
 ## Measurement beats test counts
 
-The project has a large automated test suite (1,473 tests today). It still missed a bug.
+A large automated test suite (more than 1,400 tests today) still missed a bug.
 
 I built an independent reference implementation from the official tables and measured the engine against it in a test
 environment. The first run found an income tax rounding error that no test had caught. After the fix: 82 of 82 fixed cases and 600 of 600 randomly

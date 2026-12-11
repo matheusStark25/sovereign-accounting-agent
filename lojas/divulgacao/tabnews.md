@@ -32,7 +32,7 @@ comportamento: o assistente para de "completar" uma conta que não tem como sabe
 Montei um gabarito independente a partir das tabelas oficiais e medi o motor contra ele, em ambiente de teste. Na primeira
 rodada, a medição achou um erro de arredondamento no IRRF que os testes automatizados não pegavam. Depois da correção:
 82 de 82 casos fixos e 600 de 600 casos sorteados batem centavo por centavo, e os 11 exemplos oficiais de IRRF 2026 da
-Receita e do MGI dão o mesmo valor. O projeto tem 1.473 testes automatizados.
+Receita e do MGI dão o mesmo valor. O projeto tem mais de 1.400 testes automatizados.
 
 ## Para testar
 
