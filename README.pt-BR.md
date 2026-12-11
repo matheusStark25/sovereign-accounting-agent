@@ -25,6 +25,15 @@ servidor.
 *Captura da interface real: o demonstrativo da rescisão (valores de exemplo), com cada número vindo do motor de cálculo, o total
 com sublinhado duplo, as premissas e as tabelas usadas.*
 
+## Use no Claude, no ChatGPT ou em qualquer cliente MCP
+
+As ferramentas de cálculo também são um **conector MCP remoto e gratuito**, sem conta e sem dado pessoal:
+`https://sovereign-agent.duckdns.org/mcp` (Streamable HTTP, sem autenticação, ferramentas só de leitura, MCP de
+2024-11-05 a 2026-07-28). Como conectar, as 13 ferramentas, exemplos de pedidos e os limites estão na
+[página do produto](https://sovereign-agent.duckdns.org/) e na [documentação](https://sovereign-agent.duckdns.org/documentacao/);
+o que é registrado está na [política de privacidade](https://sovereign-agent.duckdns.org/privacidade/). O sistema web com
+login fica em `/app/`, no mesmo servidor.
+
 ![Maria Helena conferindo o holerite que a empresa enviou](docs/interface-conferencia.png)
 
 *Também real, com a Groq: a pessoa manda um holerite, a ficha sai com o carimbo da conferência e, perguntada, a Maria Helena
@@ -348,7 +357,8 @@ uma chamada real. Os dados ficam em `DATA_DIR` (padrão `contabil_agente/data`).
 ## API
 
 A documentação interativa (`/docs`) e o schema OpenAPI (`/openapi.json`) só existem com `AGENTE_ENV=dev`; em produção os
-dois respondem 404. Rotas principais, todas com JWT (`POST /token`) exceto `/health`, `/ready` e `/metrics`:
+dois respondem 404. Rotas principais, todas com JWT (`POST /token`) exceto `/health`, `/ready`, `/metrics`, o conector MCP
+(`/mcp`, `/mcp/health`) e o contador público dele:
 
 | Rota | Para quê |
 |---|---|
@@ -366,6 +376,8 @@ dois respondem 404. Rotas principais, todas com JWT (`POST /token`) exceto `/hea
 | `GET /api/v1/lgpd/finalidades`, `POST/GET /api/v1/lgpd/consentimentos`, `DELETE /api/v1/lgpd/titular`, `GET /api/v1/lgpd/retencao`, `POST /api/v1/lgpd/retencao/executar` | Consentimento, exclusão de titular e retenção |
 | `GET /api/v1/auditoria/verificar`, `POST /api/v1/auditoria/ancorar` | Confere a cadeia HMAC da sua empresa e as âncoras externas; publica a âncora agora |
 | `GET /health`, `GET /ready`, `GET /metrics` | Saúde, prontidão (espaço em disco e Vault, quando configurado) e métricas Prometheus |
+| `POST /mcp`, `GET /mcp/health` | Conector MCP remoto: sem login, ferramentas só de leitura, limites por usuário e globais, no máximo 2 cálculos ao mesmo tempo com fila curta, pedido de até 64 KB; teste de saúde com um cálculo de verdade (200, ou 503 quando falha) |
+| `GET /api/v1/conector/uso`, `GET /api/v1/conector/uso.csv`, `GET /api/v1/conector/contador` | Painel de uso do conector e exportação CSV (só administrador do sistema com duas etapas, com auditoria) e o contador público |
 
 Exemplo (cálculo direto):
 
@@ -606,14 +618,16 @@ agente_v2/                  API e infraestrutura de execução
 ├── mtls.py, signing.py     certificados mTLS e assinatura XML-DSig
 ├── rotas_agentes.py        API dos agentes e do orquestrador
 ├── rotas_voz.py            canal de voz (WebSocket)
+├── rotas_conector.py       conector MCP remoto (/mcp), teste de saúde, API do painel de uso e contador público
 ├── observador.py           pasta observada: PDF baixado no navegador normal entra no sistema
 ├── cli.py, logging_setup.py
-├── web/                    interface (index.html, app.css, app.js)
+├── web/                    site do conector (páginas pt/en geradas por contabil_agente/conector/paginas.py); o sistema web em web/app/
 └── tests/                  API, Vault, mTLS, assinatura e front-end (navegador real)
 
 contabil_agente/            domínio e serviços
 ├── calc/                   motor de cálculo (Decimal) e tabelas YAML
 ├── chat/                   motor da conversa, LLM com ferramentas, marcadores de dados pessoais, armazenamento, servidor MCP
+├── conector/               conector MCP remoto: ferramentas e validação, Streamable HTTP, limites, registro de uso anônimo
 ├── rag/                    busca na legislação: leitor do planalto, corpus versionado, trechos, modelos ONNX, índice SQLite, avaliação
 ├── intelligence/           diálogo de cálculo, extração, auditoria forense, FSM
 ├── documentos/             leitura, 27 tipos, validadores, PDF

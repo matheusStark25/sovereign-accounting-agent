@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /app/
+Disallow: /api/
+Allow: /
+
+Sitemap: https://sovereign-agent.duckdns.org/sitemap.xml

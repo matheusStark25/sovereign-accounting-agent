@@ -2,153 +2,96 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sovereign Accounting Agent: cálculos trabalhistas e fiscais exatos no Claude e no ChatGPT</title>
+  <meta name="description" content="Conector gratuito para o Claude e o ChatGPT: rescisão, férias, 13º, holerite, INSS, IRRF, FGTS, pró-labore, GPS, DAS do MEI e DARF em atraso, com as tabelas oficiais e a lei citada. Sem conta e sem dado pessoal.">
+  <link rel="canonical" href="https://sovereign-agent.duckdns.org/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sovereign-agent.duckdns.org/">
+  <link rel="alternate" hreflang="en" href="https://sovereign-agent.duckdns.org/en/">
+  <link rel="alternate" hreflang="x-default" href="https://sovereign-agent.duckdns.org/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sovereign Accounting Agent">
+  <meta property="og:title" content="Sovereign Accounting Agent: cálculos trabalhistas e fiscais exatos no Claude e no ChatGPT">
+  <meta property="og:description" content="Conector gratuito para o Claude e o ChatGPT: rescisão, férias, 13º, holerite, INSS, IRRF, FGTS, pró-labore, GPS, DAS do MEI e DARF em atraso, com as tabelas oficiais e a lei citada. Sem conta e sem dado pessoal.">
+  <meta property="og:url" content="https://sovereign-agent.duckdns.org/">
+  <meta property="og:image" content="https://sovereign-agent.duckdns.org/assets/icone-512.png">
   <meta name="theme-color" content="#1d5a4a">
-  <title>Maria Helena · Departamento Pessoal</title>
-  <link rel="stylesheet" href="app.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23fffcf5' stroke='%231d5a4a' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='none' stroke='%231d5a4a' stroke-width='1'/%3E%3Ctext x='16' y='20.5' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='11' fill='%231d5a4a'%3EMH%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
 </head>
 <body>
-
-<!-- ============ LOGIN ============ -->
-<main id="tela-login" class="login" hidden>
-  <section class="capa" aria-label="Sobre a Maria Helena">
-    <div class="marca"><span class="selo-mh" aria-hidden="true">MH</span><div><div class="nome">Maria Helena</div><div class="oficio">Departamento Pessoal &amp; Contabilidade</div></div></div>
-    <div>
-      <h2>Conta exata, documento conferido, nada no chute.</h2>
-      <ol>
-        <li>Rescisão, férias, 13º, folha, pró-labore e guias calculados com a tabela oficial da competência e aritmética decimal.</li>
-        <li>Holerite, guia, extrato e nota fiscal lidos e conferidos: a divergência aparece em reais, com o motivo.</li>
-        <li>Cada cálculo e cada consulta registrados numa trilha assinada que ninguém apaga.</li>
-      </ol>
-    </div>
-    <p class="rodape">Assistente virtual (IA) · decisões importantes passam pelo contador responsável</p>
-  </section>
-  <div class="acesso">
-    <form id="form-login" class="cartao login-cartao" autocomplete="on">
-      <h1>Entrar no escritório</h1>
-      <p class="sub">Use o usuário que o administrador da empresa criou para você.</p>
-      <label for="usuario">Usuário</label>
-      <input id="usuario" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false">
-      <label for="senha">Senha</label>
-      <input id="senha" name="password" type="password" autocomplete="current-password" required>
-      <div id="campo-2fa" hidden>
-        <label for="codigo-2fa">Código de verificação</label>
-        <input id="codigo-2fa" name="codigo_2fa" inputmode="numeric" autocomplete="one-time-code" maxlength="12" spellcheck="false" placeholder="6 dígitos do aplicativo">
-        <p class="nota">Abra o aplicativo autenticador do celular. Sem o celular, use um dos códigos de recuperação.</p>
-      </div>
-      <p id="erro-login" class="erro" role="alert" hidden></p>
-      <button class="botao primario" type="submit" id="botao-entrar">Entrar</button>
-      <p class="nota">Acesso restrito. Cada ação fica registrada na trilha de auditoria.</p>
-    </form>
-  </div>
-</main>
-
-<!-- ============ APLICATIVO ============ -->
-<div id="app" class="app" hidden>
   <header class="topo">
-    <div class="marca"><span class="selo-mh pequeno" aria-hidden="true">MH</span><div><div class="nome">Maria Helena</div><div class="oficio">DP &amp; Contabilidade</div></div></div>
-    <nav class="abas" role="tablist" aria-label="Seções">
-      <button role="tab" class="aba ativa" data-aba="chat" aria-selected="true">Conversa</button>
-      <button role="tab" class="aba" data-aba="painel" aria-selected="false">Painel</button>
+    <a class="marca" href="/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sovereign Accounting Agent</span></a>
+    <nav aria-label="Páginas">
+      <a href="/documentacao/">Documentação</a>
+      <a href="/privacidade/">Privacidade</a>
+      <a href="/termos/">Termos</a>
+      <a href="/suporte/">Suporte</a>
+      <a class="idioma" href="/en/" hreflang="en" lang="en">English</a>
     </nav>
-    <div class="usuario">
-      <span id="quem" class="quem"></span>
-      <button class="botao fantasma" id="botao-sair" type="button">Sair</button>
-    </div>
   </header>
-
-  <!-- Conversa -->
-  <section id="aba-chat" class="aba-conteudo" role="tabpanel">
-    <div id="mensagens" class="mensagens" role="log" aria-live="polite" aria-label="Conversa"></div>
-    <div class="atalhos" id="atalhos" aria-label="Atalhos">
-      <button type="button" class="chip" data-texto="Calcular rescisão">Rescisão</button>
-      <button type="button" class="chip" data-texto="Calcular férias">Férias</button>
-      <button type="button" class="chip" data-texto="Calcular 13º salário">13º salário</button>
-      <button type="button" class="chip" data-texto="Calcular INSS">INSS</button>
-      <button type="button" class="chip" data-texto="Calcular IRRF">IRRF</button>
-      <button type="button" class="chip" data-texto="Gerar holerite">Folha</button>
-      <button type="button" class="chip" data-texto="Calcular pró-labore">Pró-labore</button>
-      <button type="button" class="chip" data-texto="Calcular GPS">GPS</button>
-      <button type="button" class="chip" data-texto="Calcular DAS do MEI">DAS MEI</button>
-      <button type="button" class="chip" data-texto="Calcular DARF">DARF</button>
-      <button type="button" class="chip" data-texto="Tem algum problema nos últimos documentos que eu mandei?">Conferir meus documentos</button>
-      <button type="button" class="chip" id="alternar-fala" aria-pressed="false" title="Lê as respostas em voz alta (voz do navegador)">Ler em voz alta</button>
+  <main>
+    <section class="abertura">
+      <p class="selo">Conector gratuito para Claude, ChatGPT e qualquer cliente MCP</p>
+      <h1>Cálculos trabalhistas e fiscais do Brasil, exatos, dentro do seu assistente de IA</h1>
+      <p class="chamada">O assistente entende a pergunta. Quem faz a conta é um motor de cálculo próprio, com as tabelas
+        oficiais do mês e a memória de cálculo de cada valor. Sem conta, sem login e sem dado pessoal.</p>
+    <div class="endereco">
+      <span class="rotulo">Endereço do conector</span>
+      <code id="endereco">https://sovereign-agent.duckdns.org/mcp</code>
+      <button type="button" class="copiar" data-copiar="endereco" data-copiado="Copiado">Copiar</button>
     </div>
-    <form id="form-chat" class="compositor" autocomplete="off">
-      <input type="file" id="arquivo" accept=".pdf,.xml,.txt,.csv" hidden>
-      <button type="button" class="botao icone" id="botao-anexo" aria-label="Enviar documento para conferência" title="Enviar documento (PDF, XML, TXT)">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5.5 5.5 0 01-7.8-7.8l9-9a3.7 3.7 0 015.2 5.2l-9 9a1.8 1.8 0 01-2.6-2.6l8.3-8.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button type="button" class="botao icone" id="botao-voz" aria-label="Falar (gravar com o microfone)" aria-pressed="false" title="Falar">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0M12 17v4m-3 0h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <textarea id="texto" rows="1" maxlength="4000" placeholder="Pergunte ou peça um cálculo…" aria-label="Mensagem"></textarea>
-      <button type="submit" class="botao primario" id="botao-enviar" aria-label="Enviar">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11.5L21 3l-8.5 18-2.5-7.5L3 11.5z" fill="currentColor"/></svg>
-      </button>
-    </form>
-  </section>
+      <p class="acoes"><a class="botao" href="/documentacao/#conectar">Como conectar</a>
+        <a class="botao secundario" href="https://github.com/matheusStark25/sovereign-accounting-agent">Código no GitHub</a></p>
+      <p class="contador" data-contador data-texto="cálculos atendidos desde o lançamento" hidden></p>
+    </section>
 
-  <!-- Painel -->
-  <section id="aba-painel" class="aba-conteudo painel" role="tabpanel" hidden>
-    <div class="painel-cabeca"><h2>Painel do escritório</h2><p>Robôs dos portais, aprovações, privacidade e a trilha de auditoria.</p></div>
-    <div class="grade">
-      <article class="cartao">
-        <h2><span class="num">01</span> Robôs dos portais</h2>
-        <p class="nota">O robô abre o portal e <strong>pausa</strong> se aparecer captcha ou login: a pessoa que está na máquina do worker resolve na janela do navegador.</p>
-        <h3 class="subtitulo">Extrato do FGTS</h3>
-        <form id="form-fgts" class="linha" data-robo="fgts">
-          <input id="cpf-fgts" inputmode="numeric" placeholder="CPF do trabalhador" maxlength="14" aria-label="CPF do trabalhador" required>
-          <button class="botao primario" type="submit">Consultar</button>
-        </form>
-        <p id="status-fgts" class="status" role="status"></p>
-        <h3 class="subtitulo">Extrato/DAS do MEI (PGMEI)</h3>
-        <form id="form-pgmei" class="linha quebra" data-robo="pgmei">
-          <input id="cnpj-pgmei" inputmode="numeric" placeholder="CNPJ do MEI" maxlength="18" aria-label="CNPJ do MEI" required>
-          <input id="ano-pgmei" class="curto" type="number" min="2000" max="2100" placeholder="Ano" aria-label="Ano do extrato (opcional)">
-          <button class="botao primario" type="submit">Consultar</button>
-        </form>
-        <p id="status-pgmei" class="status" role="status"></p>
-        <h3 class="subtitulo">Nota fiscal (NF-e, CT-e ou NFC-e)</h3>
-        <form id="form-nfe" class="linha" data-robo="nfe">
-          <textarea id="chave-nfe" inputmode="numeric" rows="2" placeholder="Chave de acesso (44 dígitos), uma por linha" aria-label="Chaves de acesso" required></textarea>
-          <button class="botao primario" type="submit">Consultar</button>
-        </form>
-        <p id="status-nfe" class="status" role="status"></p>
-        <div id="resumo-nfe" class="lista-nfe" hidden></div>
-      </article>
+    <section>
+      <h2>O que ele calcula</h2>
+      <div class="grade">
+      <article><h3>Rescisão</h3><p>Todos os tipos de desligamento: saldo de salário, aviso prévio proporcional, férias com 1/3, 13º proporcional, multa do FGTS, INSS e IRRF.</p></article>
+      <article><h3>Férias e 13º salário</h3><p>Férias com 1/3 e abono pecuniário; 13º pelos meses trabalhados, com o adiantamento.</p></article>
+      <article><h3>Holerite</h3><p>Do bruto ao líquido: horas extras e DSR, INSS, IRRF, pensão, vale-transporte e o FGTS.</p></article>
+      <article><h3>INSS, IRRF e FGTS</h3><p>Faixas progressivas do INSS, IRRF com a redução da Lei 15.270/2025 e FGTS de empregado, aprendiz e doméstico.</p></article>
+      <article><h3>Pró-labore, GPS e MEI</h3><p>INSS e IRRF do sócio, a contribuição patronal quando o regime exige, a GPS do autônomo e o DAS do MEI.</p></article>
+      <article><h3>DARF em atraso</h3><p>Multa de 0,33% ao dia até 20% e juros pela SELIC, como manda a Lei 9.430/1996.</p></article>
+      <article><h3>Tabelas oficiais</h3><p>A tabela do INSS ou do IRRF de cada mês, com o ato legal que a publicou.</p></article>
+      <article><h3>Legislação com citação</h3><p>Busca no texto oficial da CLT e de outras 11 leis federais, com o artigo e o link da fonte.</p></article>
+      </div>
+    </section>
 
-      <article class="cartao">
-        <h2><span class="num">02</span> Aprovações pendentes</h2>
-        <div id="lista-pendentes" class="lista"><p class="nota">Carregando…</p></div>
-      </article>
+    <section>
+      <h2>Por que a conta é confiável</h2>
+      <ol class="pontos">
+        <li><strong>O modelo não faz conta.</strong> Ele chama a ferramenta; o motor calcula com aritmética decimal e
+          arredonda como os exemplos oficiais.</li>
+        <li><strong>Cada valor mostra de onde veio.</strong> O resultado traz a memória de cálculo e a base legal de cada
+          linha, com as tabelas da competência pedida.</li>
+        <li><strong>Pergunta pelo que falta.</strong> Sem um dado necessário, o resultado diz o que falta, em vez de supor.</li>
+        <li><strong>Conferido em teste.</strong> Na medição de 11/12/2026, feita em ambiente de teste com um gabarito independente montado a partir das tabelas oficiais, 82 de 82 casos de folha, férias e 13º e outros 600 de 600 casos sorteados bateram centavo por centavo, e 11 de 11 exemplos oficiais de IRRF 2026 publicados pela Receita Federal e pelo MGI deram o mesmo valor.</li>
+      </ol>
+    </section>
 
-      <article class="cartao">
-        <h2><span class="num">03</span> Privacidade (LGPD)</h2>
-        <label class="chave"><input type="checkbox" id="consentimento-ia"><span>Permitir envio de textos a provedores de IA externos</span></label>
-        <p class="nota">Sem isso o sistema funciona só com cálculos e regras. CPF, CNPJ e chave de acesso nunca saem em claro: viram marcadores antes de ir à IA. Só o administrador da empresa altera.</p>
-        <p id="status-lgpd" class="status" role="status"></p>
-      </article>
-
-      <article class="cartao">
-        <h2><span class="num">04</span> Integridade da auditoria</h2>
-        <button class="botao" id="botao-auditoria" type="button">Verificar trilha</button>
-        <p id="status-auditoria" class="status" role="status"></p>
-      </article>
-
-      <article class="cartao">
-        <h2><span class="num">05</span> Verificação em duas etapas</h2>
-        <p class="nota">Além da senha, o login pede o código de 6 dígitos de um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy…).</p>
-        <div id="area-2fa"><p class="nota">Carregando…</p></div>
-        <p id="status-2fa" class="status" role="status"></p>
-      </article>
-    </div>
-  </section>
-</div>
-
-<div id="aviso" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="app.js" defer></script>
+    <section class="duas">
+      <div>
+        <h2>Privacidade por padrão</h2>
+        <p>As ferramentas recebem só valores, datas e opções; campos de nome, CPF ou documento são recusados. O uso é
+          contado com códigos pseudônimos que mudam todo dia e todo mês, sem gravar IP.
+          <a href="/privacidade/">Política de privacidade</a>.</p>
+      </div>
+      <div>
+        <h2>Gratuito, com uso justo</h2>
+        <p>Não tem cadastro. Há limites por usuário para o serviço continuar rápido para todos. Os
+          resultados são informativos e não substituem a análise de um profissional de contabilidade.
+          <a href="/termos/">Termos de uso</a>.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="rodape">
+    <p>Sovereign Accounting Agent · Código aberto, licença MIT. Feito por Matheus (<a href="https://github.com/matheusStark25">@matheusStark25</a>) ·
+      <a href="https://github.com/matheusStark25/sovereign-accounting-agent">GitHub</a> · <a href="/privacidade/">Privacidade</a> ·
+      <a href="/termos/">Termos</a></p>
+  </footer>
 </body>
 </html>

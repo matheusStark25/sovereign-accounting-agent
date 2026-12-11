@@ -78,6 +78,7 @@
   async function carregarUsuario() {
     estado.usuario = await api("/users/me");
     $("quem").textContent = `${estado.usuario.username} · ${estado.usuario.tenant_id}`;
+    $("link-conector").hidden = !(estado.usuario.roles || []).includes("super_admin"); // o painel exige administrador
     mostrarApp();
     if (!$("mensagens").children.length) boasVindas();
     carregarPainel();

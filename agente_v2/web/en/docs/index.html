@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentation · Sovereign Accounting Agent</title>
+  <meta name="description" content="How to connect Sovereign Accounting Agent to Claude, ChatGPT and other MCP clients, the tools, example prompts and usage limits.">
+  <link rel="canonical" href="https://sovereign-agent.duckdns.org/en/docs/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sovereign-agent.duckdns.org/documentacao/">
+  <link rel="alternate" hreflang="en" href="https://sovereign-agent.duckdns.org/en/docs/">
+  <link rel="alternate" hreflang="x-default" href="https://sovereign-agent.duckdns.org/documentacao/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sovereign Accounting Agent">
+  <meta property="og:title" content="Documentation · Sovereign Accounting Agent">
+  <meta property="og:description" content="How to connect Sovereign Accounting Agent to Claude, ChatGPT and other MCP clients, the tools, example prompts and usage limits.">
+  <meta property="og:url" content="https://sovereign-agent.duckdns.org/en/docs/">
+  <meta property="og:image" content="https://sovereign-agent.duckdns.org/assets/icone-512.png">
+  <meta name="theme-color" content="#1d5a4a">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <a class="marca" href="/en/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sovereign Accounting Agent</span></a>
+    <nav aria-label="Pages">
+      <a href="/en/docs/" aria-current="page">Docs</a>
+      <a href="/en/privacy/">Privacy</a>
+      <a href="/en/terms/">Terms</a>
+      <a href="/en/support/">Support</a>
+      <a class="idioma" href="/documentacao/" hreflang="pt-BR" lang="pt-BR">Português</a>
+    </nav>
+  </header>
+  <main>
+    <section class="texto">
+      <h1>Documentation</h1>
+      <p>The connector is a remote MCP (Model Context Protocol) server, open and without authentication. Every tool is
+        read-only: tools calculate and look things up, and never store, send or change anything.</p>
+    <div class="endereco">
+      <span class="rotulo">Connector URL</span>
+      <code id="endereco">https://sovereign-agent.duckdns.org/mcp</code>
+      <button type="button" class="copiar" data-copiar="endereco" data-copiado="Copied">Copy</button>
+    </div>
+
+      <h2 id="connect">How to connect</h2>
+      <h3>Claude (claude.ai, desktop and mobile apps)</h3>
+      <p>In <em>Settings → Connectors</em>, look for <strong>Sovereign Accounting Agent</strong> in the directory. You can also add it as a
+        custom connector: <em>Add custom connector</em>, with the name Sovereign Accounting Agent and the URL above, with no authentication.</p>
+      <h3>ChatGPT</h3>
+      <p>Look for <strong>Sovereign Accounting Agent</strong> in the ChatGPT app directory. With developer mode on, you can also create the
+        app with the URL above and no authentication.</p>
+      <h3>Claude Code</h3>
+      <pre><code>claude mcp add --transport http sovereign-accounting-agent https://sovereign-agent.duckdns.org/mcp</code></pre>
+      <h3>Other MCP clients (Cursor, VS Code, Windsurf and others)</h3>
+      <p>The transport is Streamable HTTP. The exact file format varies by client; the usual one is:</p>
+      <pre><code>{
+  &quot;mcpServers&quot;: {
+    &quot;sovereign-accounting-agent&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://sovereign-agent.duckdns.org/mcp&quot;
+    }
+  }
+}</code></pre>
+      <h3>To test without an assistant</h3>
+      <pre><code>npx @modelcontextprotocol/inspector</code></pre>
+      <p>In the Inspector, choose the <em>Streamable HTTP</em> transport and paste the URL.</p>
+
+      <h2 id="tools">Tools</h2>
+      <p>Dates use YYYY-MM-DD, the reference month YYYY-MM, and amounts are in BRL (3500, 3500.00 or 3.500,00 are all
+        accepted). Without a reference month, the current month in Brasília time is used.</p>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Tool</th><th>What it does</th><th>Inputs</th></tr></thead>
+          <tbody>
+          <tr><td><code>calcular_rescisao</code></td><td><strong>Employment termination (CLT)</strong>. Salary balance, proportional notice, overdue and proportional vacation with the 1/3 bonus, proportional 13th salary, FGTS fine, INSS and IRRF, each item with its legal basis. Every termination type.</td><td>salary, termination type, hiring and termination dates; optional: notice, FGTS balance, overdue vacation periods, dependents, fixed additions, variable averages, alimony</td></tr>
+          <tr><td><code>calcular_ferias</code></td><td><strong>Vacation pay</strong>. Vacation salary, the constitutional 1/3 bonus, sale of up to 10 days, INSS and IRRF.</td><td>salary; optional: vacation days, days sold, dependents, additions, averages, reference month</td></tr>
+          <tr><td><code>calcular_decimo_terceiro</code></td><td><strong>13th salary</strong>. Amount for the months worked in the year, INSS, IRRF and the advance already paid.</td><td>salary and months worked; optional: advance, dependents, additions, averages, reference month</td></tr>
+          <tr><td><code>calcular_inss</code></td><td><strong>Employee INSS</strong>. Contribution by the progressive brackets, with each bracket and the ceiling.</td><td>salary; optional: reference month</td></tr>
+          <tr><td><code>calcular_irrf</code></td><td><strong>Monthly income tax (IRRF)</strong>. Legal deductions or the simplified discount (whichever is better), dependents, alimony and the reduction of Law 15,270/2025.</td><td>salary; optional: dependents, INSS, alimony, reference month</td></tr>
+          <tr><td><code>calcular_fgts</code></td><td><strong>Monthly FGTS</strong>. Employer deposit: 8% (employee), 2% (apprentice) or 11.2% (domestic worker).</td><td>salary; optional: category</td></tr>
+          <tr><td><code>calcular_folha</code></td><td><strong>Monthly payslip</strong>. Earnings, overtime and paid weekly rest (in BRL), INSS, IRRF, alimony, transportation voucher (up to 6%), other deductions, net pay and the employer&#x27;s FGTS.</td><td>salary; optional: overtime, weekly rest, other earnings, additions, dependents, alimony, transportation voucher, deductions, category, reference month</td></tr>
+          <tr><td><code>calcular_prolabore</code></td><td><strong>Partner&#x27;s pro-labore</strong>. Partner INSS (11% up to the ceiling), IRRF and the company&#x27;s 20% contribution when the regime requires it.</td><td>pro-labore; optional: tax regime, dependents, reference month</td></tr>
+          <tr><td><code>calcular_gps</code></td><td><strong>INSS slip (GPS)</strong>. Self-employed or optional contributor (20%), simplified plan (11% of the minimum wage) or low income (5%).</td><td>GPS type; optional: base, reference month</td></tr>
+          <tr><td><code>calcular_das_mei</code></td><td><strong>MEI monthly DAS</strong>. INSS (5% of the minimum wage, 12% for truck drivers) plus the fixed ICMS and ISS of the activity.</td><td>activity; optional: reference month</td></tr>
+          <tr><td><code>calcular_darf_em_atraso</code></td><td><strong>Late federal tax (DARF)</strong>. Late fee of 0.33% per day up to 20% and SELIC interest plus 1% in the payment month (Law 9,430/1996). It asks for the accumulated SELIC when needed instead of estimating it.</td><td>principal, due date and payment date; optional: accumulated SELIC, revenue code</td></tr>
+          <tr><td><code>consultar_tabela_vigente</code></td><td><strong>INSS or IRRF table</strong>. The official table of a month: brackets, rates, deductions, ceiling and the legal act that published it.</td><td>tax; optional: reference month</td></tr>
+          <tr><td><code>consultar_legislacao</code></td><td><strong>Law search</strong>. Searches the official text of the CLT and 11 federal labor, tax and data protection laws, with the cited article and the link to the source.</td><td>question; optional: law, number of excerpts</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="examples">Example prompts</h2>
+      <ol class="exemplos">
+        <li>Calculate the CLT termination pay for an employee earning R$ 3,500, hired on 2022-03-10 and dismissed without cause on 2026-12-05, with notice paid in lieu.</li>
+        <li>How much income tax (IRRF) is withheld from a R$ 6,000 salary with 1 dependent in December 2026?</li>
+        <li>A DARF of R$ 1,200 was due on 2026-12-01 and will be paid on 2026-12-11. What is the total with the late fee and interest?</li>
+        <li>How much DAS does a retail MEI pay in December 2026?</li>
+        <li>Show the IRRF table in force in December 2026.</li>
+        <li>What does the CLT say about the deadline to pay termination amounts? Cite the article.</li>
+      </ol>
+
+      <h2 id="responses">What responses look like</h2>
+      <p>Each result is JSON (as text and as <code>structuredContent</code>), in one of these states:</p>
+      <ul>
+        <li><code>ok</code>: the calculation, with its breakdown, the table used and a <code>aviso</code> (notice) saying
+          the result is informative;</li>
+        <li><code>faltam_dados</code> (missing information): what is missing and a ready-made question for the assistant
+          to ask;</li>
+        <li>tool error (<code>isError</code>): what is wrong with the input, in one sentence.</li>
+      </ul>
+      <p>Field names and messages are in Portuguese, the language of the Brazilian rules; assistants translate them.</p>
+      <pre><code>{
+  &quot;status&quot;: &quot;ok&quot;,
+  &quot;tipo&quot;: &quot;inss&quot;,
+  &quot;resultado&quot;: { &quot;inss&quot;: 501.51, &quot;faixas&quot;: [ ... ], &quot;tabela&quot;: &quot;Portaria Interministerial MPS/MF nº 13/2026 ...&quot; },
+  &quot;aviso&quot;: &quot;Resultado informativo, calculado com as tabelas oficiais da competência. ...&quot;
+}</code></pre>
+
+      <h2 id="limits">Limits</h2>
+      <ul>
+        <li>30 calls per minute per user or session, and 12 law searches per minute;</li>
+        <li>requests up to 64 KB; up to 10 seconds per calculation and 25 seconds per law search;</li>
+        <li>when the service is full, the answer comes right away asking to try again in a few seconds.</li>
+      </ul>
+
+      <h2 id="technical">Technical details</h2>
+      <ul>
+        <li>MCP protocol versions 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 and 2026-07-28 (stateless), on the same
+          URL;</li>
+        <li>POST only, JSON responses (no SSE stream); the <code>Origin</code> header is checked;</li>
+        <li>service health: <a href="/mcp/health"><code>GET /mcp/health</code></a>;</li>
+        <li>open source: <a href="https://github.com/matheusStark25/sovereign-accounting-agent">github.com/matheusStark25/sovereign-accounting-agent</a>.</li>
+      </ul>
+      <p>Data and privacy: <a href="/en/privacy/">privacy policy</a>. Questions and bugs: <a href="/en/support/">support</a>.</p>
+    </section>
+  </main>
+  <footer class="rodape">
+    <p>Sovereign Accounting Agent · Open source, MIT license. Made by Matheus (<a href="https://github.com/matheusStark25">@matheusStark25</a>) ·
+      <a href="https://github.com/matheusStark25/sovereign-accounting-agent">GitHub</a> · <a href="/en/privacy/">Privacy</a> ·
+      <a href="/en/terms/">Terms</a></p>
+  </footer>
+</body>
+</html>

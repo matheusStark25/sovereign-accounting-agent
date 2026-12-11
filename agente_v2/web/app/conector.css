@@ -1,0 +1,68 @@
+/* Painel privado do conector. Cores dos gráficos: paleta de referência validada (série 1), uma série por gráfico. */
+.viz-root {
+  color-scheme: light;
+  --fundo: #f6f5f2; --surface-1: #ffffff; --linha: #e6e3dc; --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --grade: #ecebe7; --foco: #a7823a;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --fundo: #111111; --surface-1: #191919; --linha: #2c2c2c; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --grade: #262626; --foco: #d9b86c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { min-height: 100vh; background: var(--fundo); color: var(--text-primary);
+            font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.cabeca, main { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+.cabeca { padding-top: 1.25rem; }
+.voltar { color: var(--text-secondary); text-decoration: none; font-size: 0.95rem; }
+.voltar:hover { color: var(--text-primary); }
+h1 { font-family: Georgia, "Times New Roman", serif; font-size: 1.9rem; margin: 0.4rem 0 0.2rem; }
+h2 { font-size: 1.05rem; margin: 0 0 0.8rem; }
+.sub { color: var(--text-secondary); margin: 0 0 1.2rem; }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+.aviso { background: var(--surface-1); border: 1px solid var(--linha); border-left: 4px solid var(--foco); border-radius: 10px;
+         padding: 0.9rem 1rem; margin-bottom: 1rem; }
+.filtros { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin-bottom: 1rem; }
+.filtros select, .filtros button { font: inherit; padding: 0.35rem 0.6rem; border-radius: 8px; border: 1px solid var(--linha);
+                                   background: var(--surface-1); color: var(--text-primary); }
+.filtros button { cursor: pointer; font-weight: 600; }
+.caixa { display: inline-flex; gap: 0.4rem; align-items: center; }
+.atualizado { color: var(--text-secondary); font-size: 0.9rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+.tile { background: var(--surface-1); border: 1px solid var(--linha); border-radius: 12px; padding: 0.85rem 1rem; }
+.tile .valor { font-size: 1.9rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile .nome { color: var(--text-secondary); font-size: 0.88rem; }
+.tile .nota { color: var(--text-secondary); font-size: 0.8rem; }
+.cartao { background: var(--surface-1); border: 1px solid var(--linha); border-radius: 12px; padding: 1rem 1.1rem; margin-bottom: 1rem; }
+.duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 1rem; }
+.grafico svg { width: 100%; height: auto; display: block; }
+.grafico .eixo { fill: var(--text-secondary); font-size: 11px; }
+.grafico .grade { stroke: var(--grade); stroke-width: 1; }
+.grafico .barra { fill: var(--series-1); }
+.grafico .alvo { fill: transparent; }
+.grafico .alvo:hover + .barra, .grafico g:hover .barra { opacity: 0.8; }
+.barras { display: grid; gap: 0.45rem; }
+.barras .linha { display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr auto; gap: 0.7rem; align-items: center; font-size: 0.93rem; }
+.barras .rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barras .trilho { height: 0.8rem; }
+.barras .cheio { display: block; height: 100%; min-width: 2px; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.barras .numero { font-variant-numeric: tabular-nums; color: var(--text-primary); min-width: 3.5rem; text-align: right; }
+.barras .detalhe { color: var(--text-secondary); font-size: 0.82rem; grid-column: 1 / -1; margin-top: -0.35rem; }
+.vazio { color: var(--text-secondary); }
+.tabela { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--linha); font-variant-numeric: tabular-nums; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 0.82rem; }
+details { margin-top: 0.8rem; }
+summary { cursor: pointer; color: var(--text-secondary); }
+.lista { margin: 0 0 0.6rem; padding-left: 1.1rem; }
+.observacoes { color: var(--text-secondary); font-size: 0.92rem; }
+.destaque { border-top: 3px solid var(--series-1); }
+.destaque .tiles { margin-bottom: 0.6rem; }
+.destaque .tile { background: var(--fundo); }
+h3 { font-size: 0.95rem; margin: 0.6rem 0 0.6rem; color: var(--text-secondary); font-weight: 600; }
+.explica { color: var(--text-secondary); margin: -0.4rem 0 0.9rem; font-size: 0.93rem; }
+.nota-volta { color: var(--text-secondary); font-size: 0.85rem; margin: 0.8rem 0 0; }

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Uso do conector · Sovereign Accounting Agent</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="conector.css">
+  <script src="conector.js" defer></script>
+</head>
+<body>
+<div class="viz-root">
+  <header class="cabeca">
+    <a class="voltar" href="./">← Voltar ao sistema</a>
+    <h1>Uso do conector</h1>
+    <p class="sub">Privado: só administrador com verificação em duas etapas. Os números de pessoas são estimativas.</p>
+  </header>
+  <main>
+    <div id="aviso" class="aviso" role="alert" hidden></div>
+    <form id="filtros" class="filtros" hidden>
+      <label>Período
+        <select id="dias">
+          <option value="7">7 dias</option>
+          <option value="30" selected>30 dias</option>
+          <option value="90">90 dias</option>
+          <option value="365">12 meses</option>
+        </select>
+      </label>
+      <label class="caixa"><input type="checkbox" id="testes"> Incluir chamadas de teste</label>
+      <button type="button" id="csv">Exportar CSV</button>
+      <span id="atualizado" class="atualizado" aria-live="polite"></span>
+    </form>
+    <div id="painel" hidden>
+      <section class="cartao destaque" aria-labelledby="t-volta">
+        <h2 id="t-volta">Quem volta</h2>
+        <p class="explica">Pessoas que usaram o conector em 2 dias ou mais do mesmo mês. É o sinal mais forte de que ele
+          resolve um problema de verdade.</p>
+        <div class="tiles" id="tiles-volta"></div>
+        <div class="duas">
+          <div><h3>Dias de uso por pessoa neste mês</h3><div id="frequencia"></div></div>
+          <div><h3>Mês a mês</h3><div id="meses"></div></div>
+        </div>
+        <p class="nota-volta">No Claude a volta aparece menor do que é: sem id de usuário, cada conversa nova pode contar
+          como pessoa nova. Os detalhes estão em “Como as pessoas são estimadas”.</p>
+      </section>
+      <section class="cartao destaque" aria-labelledby="t-ferramentas">
+        <h2 id="t-ferramentas">Uso por ferramenta</h2>
+        <p class="explica" id="explica-ferramentas"></p>
+        <div id="por-ferramenta"></div>
+        <details><summary>Ver em tabela</summary><div id="tabela-ferramentas" class="tabela"></div></details>
+      </section>
+      <div class="tiles" id="tiles"></div>
+      <section class="cartao">
+        <h2 id="titulo-grafico">Chamadas por dia</h2>
+        <div id="grafico" class="grafico"></div>
+        <details><summary>Ver em tabela</summary><div id="tabela-tempo" class="tabela"></div></details>
+      </section>
+      <div class="duas">
+        <section class="cartao"><h2>Por cliente</h2><div id="por-cliente"></div></section>
+        <section class="cartao">
+          <h2>Como as pessoas são estimadas</h2>
+          <ul id="bases" class="lista"></ul>
+          <ul id="observacoes" class="lista observacoes"></ul>
+        </section>
+      </div>
+      <section class="cartao"><h2>Erros recentes</h2><div id="erros" class="tabela"></div></section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+/* Páginas públicas do conector. Sem nada de fora (CSP default-src 'self'). */
+:root {
+  --tinta: #17231f; --suave: #55645e; --verde: #1d5a4a; --verde-forte: #134034; --creme: #fbf8f1; --papel: #ffffff;
+  --linha: #e4ddcf; --ouro: #a7823a; --codigo: #f2eee4; --sobre-verde: #ffffff;
+  --serifa: Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --tinta: #e9eee9; --suave: #a8b5af; --verde: #6fbf9f; --verde-forte: #8fd3b6; --creme: #111917; --papel: #17211e;
+          --linha: #2a3833; --ouro: #d9b86c; --codigo: #1d2925; --sobre-verde: #0c1c16; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--creme); color: var(--tinta); font: 1.0625rem/1.65 var(--sans); }
+a { color: var(--verde); text-underline-offset: 0.18em; }
+a:hover { color: var(--verde-forte); }
+:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--serifa); line-height: 1.2; color: var(--tinta); }
+h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); margin: 0.2em 0 0.45em; letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.45rem, 2.6vw, 1.9rem); margin: 2.2em 0 0.6em; }
+h3 { font-size: 1.15rem; margin: 1.6em 0 0.4em; }
+code, pre { font-family: var(--mono); font-size: 0.92em; }
+code { background: var(--codigo); padding: 0.08em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+pre { background: var(--codigo); border: 1px solid var(--linha); border-radius: 10px; padding: 1rem 1.1rem; overflow-x: auto; }
+pre code { background: none; padding: 0; overflow-wrap: normal; }
+
+.topo { max-width: 72rem; margin: 0 auto; padding: 1.1rem 1.25rem; display: flex; flex-wrap: wrap; gap: 0.75rem 1.5rem;
+        align-items: center; justify-content: space-between; }
+.marca { display: inline-flex; align-items: center; gap: 0.6rem; font-family: var(--serifa); font-weight: 700;
+         font-size: 1.08rem; color: var(--tinta); text-decoration: none; }
+.topo nav { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; font-size: 0.97rem; }
+.topo nav a { color: var(--suave); text-decoration: none; padding: 0.15rem 0; border-bottom: 2px solid transparent; }
+.topo nav a:hover, .topo nav a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--ouro); }
+.topo nav .idioma { color: var(--verde); font-weight: 600; }
+
+main { max-width: 72rem; margin: 0 auto; padding: 0 1.25rem 3rem; }
+.abertura { padding: 2.2rem 0 1rem; max-width: 52rem; }
+.selo { display: inline-block; margin: 0; font-size: 0.85rem; font-weight: 600; letter-spacing: 0.02em; color: var(--verde);
+        background: color-mix(in srgb, var(--verde) 10%, transparent); border-radius: 999px; padding: 0.25rem 0.8rem; }
+.chamada { font-size: 1.2rem; color: var(--suave); max-width: 46rem; }
+.endereco { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 1.4rem 0 1.1rem;
+            background: var(--papel); border: 1px solid var(--linha); border-radius: 12px; padding: 0.8rem 0.9rem; }
+.endereco .rotulo { font-size: 0.85rem; color: var(--suave); width: 100%; }
+.endereco code { font-size: 1rem; background: none; padding: 0; flex: 1 1 18rem; }
+.copiar, .botao { font: inherit; font-size: 0.97rem; font-weight: 600; cursor: pointer; border-radius: 9px;
+                  padding: 0.55rem 1.05rem; text-decoration: none; display: inline-block; }
+.copiar { background: var(--codigo); color: var(--tinta); border: 1px solid var(--linha); }
+.botao { background: var(--verde); color: var(--sobre-verde); border: 1px solid var(--verde); }
+.botao:hover { background: var(--verde-forte); color: var(--sobre-verde); }
+.botao.secundario { background: transparent; color: var(--verde); }
+.acoes { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.contador { color: var(--suave); font-size: 0.95rem; }
+
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: 1rem; }
+.grade article { background: var(--papel); border: 1px solid var(--linha); border-radius: 12px; padding: 1.1rem 1.2rem; }
+.grade h3 { margin: 0 0 0.35rem; font-size: 1.08rem; }
+.grade p { margin: 0; color: var(--suave); font-size: 0.97rem; }
+.pontos { padding-left: 1.3rem; max-width: 52rem; }
+.pontos li { margin: 0.55rem 0; }
+.duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 2.5rem; }
+
+.texto { max-width: 50rem; }
+.texto .data { color: var(--suave); font-size: 0.95rem; }
+.texto li { margin: 0.35rem 0; }
+.exemplos li { margin: 0.6rem 0; }
+.tabela { overflow-x: auto; border: 1px solid var(--linha); border-radius: 12px; background: var(--papel); }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--linha); }
+th { font-family: var(--sans); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--suave); }
+tr:last-child td { border-bottom: none; }
+td:first-child { white-space: nowrap; }
+
+.rodape { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem; border-top: 1px solid var(--linha);
+          color: var(--suave); font-size: 0.92rem; }
+@media (max-width: 40rem) { td:first-child { white-space: normal; } .chamada { font-size: 1.08rem; } }

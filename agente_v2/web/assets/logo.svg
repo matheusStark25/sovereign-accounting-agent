@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sovereign Accounting Agent">
+  <rect width="64" height="64" rx="14" fill="#1d5a4a"/>
+  <circle cx="32" cy="31" r="22" fill="none" stroke="#fbf8f1" stroke-width="1.5" stroke-opacity="0.45"/>
+  <text x="32" y="40.5" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="29" fill="#fbf8f1">S</text>
+  <rect x="21" y="44.5" width="22" height="1.7" rx="0.8" fill="#d9b86c"/>
+  <rect x="21" y="47.8" width="22" height="1.7" rx="0.8" fill="#d9b86c"/>
+</svg>

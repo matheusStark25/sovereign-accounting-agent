@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · Sovereign Accounting Agent</title>
+  <meta name="description" content="What the connector receives, what is recorded, for how long and why.">
+  <link rel="canonical" href="https://sovereign-agent.duckdns.org/en/privacy/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sovereign-agent.duckdns.org/privacidade/">
+  <link rel="alternate" hreflang="en" href="https://sovereign-agent.duckdns.org/en/privacy/">
+  <link rel="alternate" hreflang="x-default" href="https://sovereign-agent.duckdns.org/privacidade/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sovereign Accounting Agent">
+  <meta property="og:title" content="Privacy policy · Sovereign Accounting Agent">
+  <meta property="og:description" content="What the connector receives, what is recorded, for how long and why.">
+  <meta property="og:url" content="https://sovereign-agent.duckdns.org/en/privacy/">
+  <meta property="og:image" content="https://sovereign-agent.duckdns.org/assets/icone-512.png">
+  <meta name="theme-color" content="#1d5a4a">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <a class="marca" href="/en/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sovereign Accounting Agent</span></a>
+    <nav aria-label="Pages">
+      <a href="/en/docs/">Docs</a>
+      <a href="/en/privacy/" aria-current="page">Privacy</a>
+      <a href="/en/terms/">Terms</a>
+      <a href="/en/support/">Support</a>
+      <a class="idioma" href="/privacidade/" hreflang="pt-BR" lang="pt-BR">Português</a>
+    </nav>
+  </header>
+  <main>
+    <section class="texto">
+      <h1>Privacy policy</h1>
+      <p class="data">Last updated: December 11, 2026. It covers the connector (<code>https://sovereign-agent.duckdns.org/mcp</code>) and the pages of
+        this site.</p>
+
+      <h2>Who is responsible</h2>
+      <p>Sovereign Accounting Agent is maintained by Matheus, an independent developer (<a href="https://github.com/matheusStark25">@matheusStark25</a>
+        on GitHub), who is the controller of the data processed here under the Brazilian General Data Protection Law
+        (LGPD, Law 13,709/2018). Contact goes through the <a href="/en/support/">support channel</a>.</p>
+
+      <h2>What the connector receives</h2>
+      <p>The arguments of each tool call: amounts in BRL, dates, quantities and fixed options (for example, the
+        termination type) or, for the law search, the question. The connector does not ask for names, tax IDs, addresses
+        or documents, and it rejects fields with that kind of data. Arguments and results are used in memory to calculate
+        and are not stored.</p>
+      <p>What you write in the conversation stays with Anthropic (Claude) or OpenAI (ChatGPT), under their policies. The
+        connector receives only what the assistant sends to the tool.</p>
+
+      <h2>What is recorded</h2>
+      <p>To count usage and improve the service, each call creates a record with:</p>
+      <ul>
+        <li>date and time (Brasília time);</li>
+        <li>the tool used and the result (success, missing information or the type of error);</li>
+        <li>the response time, in milliseconds;</li>
+        <li>the client type (Claude, ChatGPT or other), the name the client program declares (for example,
+          <code>claude-ai</code>) and the protocol version;</li>
+        <li>two pseudonymous visitor codes, one per day and one per month, to estimate how many different people use the
+          connector and how many come back.</li>
+      </ul>
+      <p>Each visitor code is a cryptographic digest (HMAC-SHA256) of a connection identifier, made with a random secret
+        that is replaced every day (daily code) and every month (monthly code). The identifier is, in this order: the
+        anonymous user code that ChatGPT sends; the random number of the connector session; or, when neither exists, the
+        IP address together with the identification of the program that made the request. The identifier itself is not
+        stored. On the first use after the day (or month) turns, the old secret is deleted; from then on, not even we can
+        link a code to an IP address or an account.</p>
+      <p>Also in memory, and never on disk, the rate limiter keeps the IP addresses and codes of callers from the last
+        minute, to stop abuse. Anything idle for more than a minute is forgotten.</p>
+
+      <h2>Server technical logs</h2>
+      <p>The server keeps no access log: neither the web server that receives connections nor the application records the
+        IP address of people who use the connector or open these pages. The application's operational logs (errors and
+        warnings) contain no IP addresses and no call values: an unexpected failure is logged only with the error type
+        and the place in the code where it happened. These logs rotate by size, up to 5 files of 20 MB per service, and
+        the oldest are deleted automatically. Performance metrics, such as request counts and response times, are kept
+        for 15 days and contain no IP addresses either.</p>
+      <p>The web system with login that runs on the same server is a separate service for people who have an account in
+        it: for security, it records the IP address in the audit trail of audited actions, such as signing in. The
+        connector does not use that trail.</p>
+
+      <h2>Cookies and tracking</h2>
+      <p>The pages of this site use no cookies and no analytics, advertising or third-party tools.</p>
+
+      <h2>Purposes and legal basis</h2>
+      <ul>
+        <li>to perform the requested calculation (performance of the requested service);</li>
+        <li>to prevent abuse and keep the service running (legitimate interest, LGPD art. 7, IX);</li>
+        <li>to measure usage in aggregate, such as number of calls, most used tools, errors and distinct people per day and
+          per month (legitimate interest).</li>
+      </ul>
+      <p>No data is sold, there are no ads and no profiles of people. Aggregate usage numbers may be published, such as how
+        many calculations were made; data about a person, never.</p>
+
+      <h2>Who else handles data</h2>
+      <p>Only infrastructure providers: Oracle Cloud Infrastructure, which hosts the server; DuckDNS, which provides the
+        domain name; and Let's Encrypt, which issues the HTTPS certificate. None of them is sent a copy of the usage
+        records, which stay on the server's disk.</p>
+      <p>The server runs in an Oracle data center in Ashburn, in the United States. Requests to the connector are processed
+        there, and the usage records are stored there.</p>
+
+      <h2>Retention</h2>
+      <ul>
+        <li>usage records: 400 days, then deleted automatically;</li>
+        <li>visitor code secrets: replaced every day and every month, as described above;</li>
+        <li>rate limiting: one minute, in memory only;</li>
+        <li>operational logs: up to the size limit described above;</li>
+        <li>performance metrics: 15 days.</li>
+      </ul>
+
+      <h2>Your rights</h2>
+      <p>The LGPD grants, among others, the rights to confirm whether data is processed and to access, correct and request
+        deletion of data (art. 18). Since the connector keeps no data that identifies you, there is usually no record that
+        can be linked to a person. Still, write through the <a href="/en/support/">support channel</a>: you will get an
+        answer within 15 days.</p>
+
+      <h2>Security</h2>
+      <p>Always HTTPS, read-only tools, rate limits and open source code that anyone can audit.</p>
+
+      <h2>Audience</h2>
+      <p>The service is made for adults, especially people who work in accounting, payroll and human resources. It is not
+        directed to anyone under 18.</p>
+
+      <h2>Changes</h2>
+      <p>Changes to this policy appear on this page, with the date at the top, and stay in the public history of the
+        <a href="https://github.com/matheusStark25/sovereign-accounting-agent">repository</a>.</p>
+    </section>
+  </main>
+  <footer class="rodape">
+    <p>Sovereign Accounting Agent · Open source, MIT license. Made by Matheus (<a href="https://github.com/matheusStark25">@matheusStark25</a>) ·
+      <a href="https://github.com/matheusStark25/sovereign-accounting-agent">GitHub</a> · <a href="/en/privacy/">Privacy</a> ·
+      <a href="/en/terms/">Terms</a></p>
+  </footer>
+</body>
+</html>

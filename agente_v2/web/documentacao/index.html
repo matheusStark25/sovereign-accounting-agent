@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentação · Sovereign Accounting Agent</title>
+  <meta name="description" content="Como conectar o Sovereign Accounting Agent ao Claude, ao ChatGPT e a outros clientes MCP, as ferramentas, exemplos de pedidos e os limites de uso.">
+  <link rel="canonical" href="https://sovereign-agent.duckdns.org/documentacao/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sovereign-agent.duckdns.org/documentacao/">
+  <link rel="alternate" hreflang="en" href="https://sovereign-agent.duckdns.org/en/docs/">
+  <link rel="alternate" hreflang="x-default" href="https://sovereign-agent.duckdns.org/documentacao/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sovereign Accounting Agent">
+  <meta property="og:title" content="Documentação · Sovereign Accounting Agent">
+  <meta property="og:description" content="Como conectar o Sovereign Accounting Agent ao Claude, ao ChatGPT e a outros clientes MCP, as ferramentas, exemplos de pedidos e os limites de uso.">
+  <meta property="og:url" content="https://sovereign-agent.duckdns.org/documentacao/">
+  <meta property="og:image" content="https://sovereign-agent.duckdns.org/assets/icone-512.png">
+  <meta name="theme-color" content="#1d5a4a">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <a class="marca" href="/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sovereign Accounting Agent</span></a>
+    <nav aria-label="Páginas">
+      <a href="/documentacao/" aria-current="page">Documentação</a>
+      <a href="/privacidade/">Privacidade</a>
+      <a href="/termos/">Termos</a>
+      <a href="/suporte/">Suporte</a>
+      <a class="idioma" href="/en/docs/" hreflang="en" lang="en">English</a>
+    </nav>
+  </header>
+  <main>
+    <section class="texto">
+      <h1>Documentação</h1>
+      <p>O conector é um servidor MCP (Model Context Protocol) remoto, aberto e sem autenticação. Todas as ferramentas
+        são só de leitura e cálculo: não gravam, não enviam e não mudam nada fora do próprio cálculo.</p>
+    <div class="endereco">
+      <span class="rotulo">Endereço do conector</span>
+      <code id="endereco">https://sovereign-agent.duckdns.org/mcp</code>
+      <button type="button" class="copiar" data-copiar="endereco" data-copiado="Copiado">Copiar</button>
+    </div>
+
+      <h2 id="conectar">Como conectar</h2>
+      <h3>Claude (claude.ai, app de computador e celular)</h3>
+      <p>Em <em>Configurações → Conectores</em>, procure por <strong>Sovereign Accounting Agent</strong> no diretório. Também dá para
+        adicionar como conector personalizado: <em>Adicionar conector personalizado</em>, com o nome Sovereign Accounting Agent e o endereço
+        acima, sem autenticação.</p>
+      <h3>ChatGPT</h3>
+      <p>Procure por <strong>Sovereign Accounting Agent</strong> no diretório de apps do ChatGPT. Com o modo de desenvolvedor ativo, também
+        dá para criar o app com o endereço acima e sem autenticação.</p>
+      <h3>Claude Code</h3>
+      <pre><code>claude mcp add --transport http sovereign-accounting-agent https://sovereign-agent.duckdns.org/mcp</code></pre>
+      <h3>Outros clientes MCP (Cursor, VS Code, Windsurf e outros)</h3>
+      <p>O transporte é o Streamable HTTP. O formato exato do arquivo muda de um cliente para outro; o comum é:</p>
+      <pre><code>{
+  &quot;mcpServers&quot;: {
+    &quot;sovereign-accounting-agent&quot;: {
+      &quot;type&quot;: &quot;http&quot;,
+      &quot;url&quot;: &quot;https://sovereign-agent.duckdns.org/mcp&quot;
+    }
+  }
+}</code></pre>
+      <h3>Para testar sem assistente</h3>
+      <pre><code>npx @modelcontextprotocol/inspector</code></pre>
+      <p>No Inspector, escolha o transporte <em>Streamable HTTP</em> e cole o endereço.</p>
+
+      <h2 id="ferramentas">Ferramentas</h2>
+      <p>As datas vão no formato AAAA-MM-DD, a competência em AAAA-MM e os valores em reais (aceita 3500, 3500.00 ou
+        3.500,00). Sem a competência, vale o mês atual no horário de Brasília.</p>
+      <div class="tabela">
+        <table>
+          <thead><tr><th>Ferramenta</th><th>O que faz</th><th>Dados</th></tr></thead>
+          <tbody>
+          <tr><td><code>calcular_rescisao</code></td><td><strong>Rescisão trabalhista</strong>. Saldo de salário, aviso prévio proporcional, férias vencidas e proporcionais com 1/3, 13º proporcional, multa do FGTS, INSS e IRRF, com a base legal de cada verba. Todos os tipos de desligamento.</td><td>salário, tipo de rescisão, datas de admissão e de demissão; opcionais: aviso prévio, saldo do FGTS, períodos de férias vencidas, dependentes, adicionais, médias de variáveis, pensão</td></tr>
+          <tr><td><code>calcular_ferias</code></td><td><strong>Férias</strong>. Salário de férias, 1/3 constitucional, abono pecuniário (até 10 dias vendidos), INSS e IRRF.</td><td>salário; opcionais: dias de férias, dias vendidos, dependentes, adicionais, médias, competência</td></tr>
+          <tr><td><code>calcular_decimo_terceiro</code></td><td><strong>13º salário</strong>. Valor pelos meses trabalhados no ano, INSS, IRRF e o desconto do adiantamento já pago.</td><td>salário e meses trabalhados; opcionais: adiantamento, dependentes, adicionais, médias, competência</td></tr>
+          <tr><td><code>calcular_inss</code></td><td><strong>INSS do empregado</strong>. Contribuição pelas faixas progressivas, com o valor de cada faixa e o teto.</td><td>salário; opcional: competência</td></tr>
+          <tr><td><code>calcular_irrf</code></td><td><strong>IRRF mensal</strong>. Deduções legais ou desconto simplificado (o melhor dos dois), dependentes, pensão e a redução da Lei 15.270/2025.</td><td>salário; opcionais: dependentes, INSS, pensão, competência</td></tr>
+          <tr><td><code>calcular_fgts</code></td><td><strong>FGTS mensal</strong>. Depósito do empregador: 8% (empregado), 2% (aprendiz) ou 11,2% (doméstico, com a indenização compensatória).</td><td>salário; opcional: categoria</td></tr>
+          <tr><td><code>calcular_folha</code></td><td><strong>Holerite (folha mensal)</strong>. Proventos, horas extras e DSR (em reais), INSS, IRRF, pensão, vale-transporte (até 6%), outros descontos, líquido e o FGTS do empregador.</td><td>salário; opcionais: horas extras, DSR, outros proventos, adicionais, dependentes, pensão, vale-transporte, descontos, categoria, competência</td></tr>
+          <tr><td><code>calcular_prolabore</code></td><td><strong>Pró-labore</strong>. INSS do sócio (11% até o teto), IRRF e a contribuição patronal de 20% quando o regime exige.</td><td>pró-labore; opcionais: regime tributário, dependentes, competência</td></tr>
+          <tr><td><code>calcular_gps</code></td><td><strong>GPS de autônomo ou facultativo</strong>. Contribuinte individual ou facultativo (20%), plano simplificado (11% do mínimo) ou baixa renda (5%).</td><td>tipo de GPS; opcionais: base, competência</td></tr>
+          <tr><td><code>calcular_das_mei</code></td><td><strong>DAS do MEI</strong>. INSS (5% do salário mínimo, 12% para caminhoneiro) mais o ICMS e o ISS fixos da atividade.</td><td>atividade; opcional: competência</td></tr>
+          <tr><td><code>calcular_darf_em_atraso</code></td><td><strong>DARF em atraso</strong>. Multa de 0,33% ao dia, até 20%, e juros pela SELIC mais 1% no mês do pagamento (Lei 9.430/1996). Pede a SELIC acumulada quando ela é necessária, em vez de estimar.</td><td>valor principal, vencimento e pagamento; opcionais: SELIC acumulada, código da receita</td></tr>
+          <tr><td><code>consultar_tabela_vigente</code></td><td><strong>Tabela do INSS ou do IRRF</strong>. A tabela oficial de um mês: faixas, alíquotas, deduções, teto e o ato legal que a publicou.</td><td>tributo; opcional: competência</td></tr>
+          <tr><td><code>consultar_legislacao</code></td><td><strong>Consulta à legislação</strong>. Busca no texto oficial da CLT e de 11 leis federais do trabalho, de tributos e de proteção de dados, com o artigo citado e o link da fonte.</td><td>pergunta; opcionais: lei, quantidade de trechos</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="exemplos">Exemplos de pedidos</h2>
+      <ol class="exemplos">
+        <li>Calcule a rescisão de um empregado com salário de R$ 3.500, admitido em 10/03/2022 e demitido sem justa causa em 05/12/2026, com aviso prévio indenizado.</li>
+        <li>Quanto de IRRF incide sobre um salário de R$ 6.000 com 1 dependente em dezembro de 2026?</li>
+        <li>Um DARF de R$ 1.200 venceu em 01/12/2026 e vou pagar em 11/12/2026. Quanto fica com multa e juros?</li>
+        <li>Quanto um MEI do comércio paga de DAS em dezembro de 2026?</li>
+        <li>Qual é a tabela do IRRF vigente em dezembro de 2026?</li>
+        <li>O que a CLT diz sobre o prazo para pagar as verbas rescisórias? Cite o artigo.</li>
+      </ol>
+
+      <h2 id="respostas">Como vêm as respostas</h2>
+      <p>Cada resultado vem em JSON (como texto e como <code>structuredContent</code>), com um destes estados:</p>
+      <ul>
+        <li><code>ok</code>: o cálculo, com a memória de cálculo, a tabela usada e um <code>aviso</code> de que o resultado
+          é informativo;</li>
+        <li><code>faltam_dados</code>: a lista do que falta e uma pergunta pronta para o assistente fazer;</li>
+        <li>erro da ferramenta (<code>isError</code>): o que está errado na entrada, em uma frase.</li>
+      </ul>
+      <pre><code>{
+  &quot;status&quot;: &quot;ok&quot;,
+  &quot;tipo&quot;: &quot;inss&quot;,
+  &quot;resultado&quot;: { &quot;inss&quot;: 501.51, &quot;faixas&quot;: [ ... ], &quot;tabela&quot;: &quot;Portaria Interministerial MPS/MF nº 13/2026 ...&quot; },
+  &quot;aviso&quot;: &quot;Resultado informativo, calculado com as tabelas oficiais da competência. ...&quot;
+}</code></pre>
+
+      <h2 id="limites">Limites</h2>
+      <ul>
+        <li>30 chamadas por minuto por usuário ou sessão, e 12 consultas à legislação por minuto;</li>
+        <li>pedido de até 64 KB; até 10 segundos por cálculo e 25 segundos por consulta à legislação;</li>
+        <li>com o serviço cheio, a resposta chega na hora pedindo para tentar de novo em alguns segundos.</li>
+      </ul>
+
+      <h2 id="tecnico">Detalhes técnicos</h2>
+      <ul>
+        <li>Protocolo MCP nas versões 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25 e 2026-07-28 (sem estado), no mesmo
+          endereço;</li>
+        <li>só POST, com resposta em JSON (sem fluxo SSE); o cabeçalho <code>Origin</code> é conferido;</li>
+        <li>saúde do serviço: <a href="/mcp/health"><code>GET /mcp/health</code></a>;</li>
+        <li>código aberto: <a href="https://github.com/matheusStark25/sovereign-accounting-agent">github.com/matheusStark25/sovereign-accounting-agent</a>.</li>
+      </ul>
+      <p>Dados e privacidade: <a href="/privacidade/">política de privacidade</a>. Dúvidas e erros: <a href="/suporte/">suporte</a>.</p>
+    </section>
+  </main>
+  <footer class="rodape">
+    <p>Sovereign Accounting Agent · Código aberto, licença MIT. Feito por Matheus (<a href="https://github.com/matheusStark25">@matheusStark25</a>) ·
+      <a href="https://github.com/matheusStark25/sovereign-accounting-agent">GitHub</a> · <a href="/privacidade/">Privacidade</a> ·
+      <a href="/termos/">Termos</a></p>
+  </footer>
+</body>
+</html>

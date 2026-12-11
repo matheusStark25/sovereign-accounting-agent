@@ -17,7 +17,7 @@ from contabil_agente.security.rbac_manager import RBACManager
 from .test_api import nova_auditoria, novo_dispatcher
 
 SENHA = "Senha-Forte-123"
-WEB = Path(__file__).resolve().parents[1] / "web"
+WEB = Path(__file__).resolve().parents[1] / "web" / "app"  # o sistema web fica em /app/; a raiz é a página do conector
 APP = {}  # o app do servidor de teste, para os testes de voz trocarem o STT e o consentimento
 FALA = Path(__file__).resolve().parents[2] / "contabil_agente" / "tests" / "dados" / "fala_calcular_rescisao.wav"
 
@@ -86,7 +86,7 @@ def pagina(browser, servidor):
     page.erros = []
     page.on("console", lambda m: page.erros.append(m.text) if m.type in ("error", "warning") else None)
     page.on("pageerror", lambda e: page.erros.append(str(e)))
-    page.goto(servidor)
+    page.goto(f"{servidor}/app/")
     yield page
     ctx.close()
 
@@ -313,7 +313,7 @@ def pagina_microfone(browser_com_microfone, servidor):
     page = ctx.new_page()
     page.erros = []
     page.on("pageerror", lambda e: page.erros.append(str(e)))
-    page.goto(servidor)
+    page.goto(f"{servidor}/app/")
     yield page
     ctx.close()
     APP["app"].state.stt = None
