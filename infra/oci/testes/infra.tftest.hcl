@@ -172,8 +172,8 @@ run "segredos_so_no_vault_e_servidor_com_a_menor_permissao" {
     error_message = "O Terraform só cria os segredos com PENDENTE: o conteúdo de verdade entra pelo console ou pelo servidor."
   }
   assert {
-    condition     = sort(keys(oci_vault_secret.digitado)) == tolist(["admin-senha", "grafana-senha", "groq-api-key"])
-    error_message = "Os segredos digitados são os três esperados (os alertas saem pelo Notifications)."
+    condition     = sort(keys(oci_vault_secret.digitado)) == tolist(["admin-senha", "groq-api-key"])
+    error_message = "Só dois segredos são digitados: a senha do administrador e a chave da Groq (o resto o servidor gera)."
   }
   assert {
     condition = length(oci_identity_policy.servidor.statements) == 4 && alltrue([

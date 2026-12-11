@@ -45,8 +45,7 @@ class Falso:
 
     def __init__(self, segredos=None):
         self.chamadas = []
-        self.segredos = {"app-segredos-gerados": "PENDENTE", "admin-senha": SENHA_ADMIN, "grafana-senha": "Grafana-2026!",
-                         "groq-api-key": "PENDENTE"}
+        self.segredos = {"app-segredos-gerados": "PENDENTE", "admin-senha": SENHA_ADMIN, "groq-api-key": "PENDENTE"}
         self.segredos.update(segredos or {})
         self.disco = True
         self.regra_dos_metadados = True
@@ -184,8 +183,29 @@ def test_primeira_subida_gera_os_segredos_grava_no_vault_e_nenhum_aparece_na_lin
     assert not (pastas / "run" / "segredos-gerados.json").exists()  # o arquivo de entrada da OCI CLI some depois
     ambiente = agente.ler_env(agente.SEGREDOS.read_text(encoding="utf-8"))
     assert ambiente["ADMIN_PASSWORD"] == SENHA_ADMIN and ambiente["JWT_SECRET"] == gerados["JWT_SECRET"]
+    # a senha do Grafana não é digitada: o servidor gera, e o Grafana recebe a gerada
+    assert ambiente["GRAFANA_ADMIN_PASSWORD"] == gerados["GRAFANA_ADMIN_PASSWORD"] and "grafana-senha" not in falso.segredos
     assert "GROQ_API_KEY" not in ambiente  # ainda PENDENTE: o sistema sobe sem IA
     assert estado.usuario_de_fumaca
+
+
+def test_campo_gerado_novo_nasce_num_servidor_no_ar_sem_trocar_os_que_ja_existem(pastas):
+    antigos = {c: f"valor-{c.lower()}" for c in agente.CAMPOS_GERADOS if c != "GRAFANA_ADMIN_PASSWORD"}
+    falso = Falso({"app-segredos-gerados": json.dumps(antigos)})
+    rodar(falso, agente.Estado(), D1)
+    gravados = json.loads(falso.segredos["app-segredos-gerados"])
+    assert falso.gerados == 1  # só o que faltava
+    assert {c: gravados[c] for c in antigos} == antigos  # o JWT e o HMAC da auditoria não mudam
+    assert gravados["GRAFANA_ADMIN_PASSWORD"] == "segredo-aleatorio-1"
+    assert agente.ler_env(agente.SEGREDOS.read_text(encoding="utf-8"))["GRAFANA_ADMIN_PASSWORD"] == "segredo-aleatorio-1"
+
+
+def test_segredo_gerado_ilegivel_para_a_subida_sem_mostrar_o_conteudo(pastas):
+    falso = Falso({"app-segredos-gerados": "conteudo-secreto-quebrado"})
+    with pytest.raises(agente.ErroDoAgente, match="não é um objeto JSON") as erro:
+        rodar(falso, agente.Estado(), D1)
+    assert "conteudo-secreto-quebrado" not in str(erro.value)
+    assert falso.ups() == [] and falso.gerados == 0  # nada é gerado por cima de um segredo que não se conseguiu ler
 
 
 def test_segredo_ja_gerado_nao_e_gerado_de_novo_e_a_chave_da_groq_entra_quando_existe(pastas):

@@ -27,9 +27,10 @@ permissão só de publicar. Nada novo escuta porta no servidor, um silêncio cri
 repasse para em 30 e-mails por dia, para não gastar a cota do mês com um alerta oscilando.
 
 Os segredos nascem com o conteúdo `PENDENTE`. O Terraform nunca os sobrescreve (`ignore_changes`):
-- a senha do administrador, a do Grafana e a chave da Groq você digita no console do Vault;
-- os aleatórios da aplicação (JWT, HMAC da auditoria, senha do Redis e o par ML-DSA) o próprio servidor gera na
-  primeira subida.
+- a senha do administrador e a chave da Groq (opcional) você digita no console do Vault;
+- os aleatórios (JWT, HMAC da auditoria, senha do Redis, par ML-DSA e a senha do Grafana) o próprio servidor gera na
+  primeira subida e grava no segredo `app-segredos-gerados`. Um campo novo é gerado também num servidor que já está no
+  ar, sem trocar os que já existem.
 
 O estado do Terraform, guardado pelo Resource Manager, não tem segredo nenhum: só o `PENDENTE` e o e-mail dos alertas.
 O e-mail não é segredo, e aparece na assinatura do Notifications e no orçamento.
@@ -73,7 +74,7 @@ O e-mail não é segredo, e aparece na assinatura do Notifications e no orçamen
 5. **Depois do Apply**, nesta ordem:
    - no DuckDNS, ponha no subdomínio o IP da saída `ip_publico` (campo *current ip*, botão *update ip*);
    - confirme o e-mail que o Notifications manda (sem o clique, nenhum alerta chega);
-   - nos segredos digitados (`admin-senha`, `grafana-senha`, `groq-api-key`), crie uma versão nova pelo console:
+   - nos segredos digitados (`admin-senha` e, se quiser a IA, `groq-api-key`), crie uma versão nova pelo console:
      *Vault → sovereign-cofre → Secrets → nome → Create Secret Version*.
      Use uma chave da Groq nova, só para a demonstração.
 6. **Imagem pública no GitHub**, uma vez só, depois do primeiro push na `main` com o CI verde: o job `publicar` cria o
@@ -96,7 +97,9 @@ de novo. A cota vai junto.
    ssh -i $HOME\.ssh\sovereign-oci -p 2222 -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 ubuntu@localhost
    ```
 
-O Grafana, o Prometheus e o Alertmanager escutam só em 127.0.0.1 no servidor e nunca ficam na internet.
+O Grafana, o Prometheus e o Alertmanager escutam só em 127.0.0.1 no servidor e nunca ficam na internet. O usuário do
+Grafana é `admin`, e a senha, gerada pelo servidor, você lê nele mesmo, sem ela passar por mais ninguém:
+`sudo grep GRAFANA_ADMIN_PASSWORD /run/sovereign/segredos.env`.
 
 ## Custo zero
 

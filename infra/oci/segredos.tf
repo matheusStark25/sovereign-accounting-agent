@@ -3,18 +3,18 @@
 # Notifications e nos destinatários do orçamento.
 #
 # O Terraform cria só os cofres de cada segredo, com o conteúdo "PENDENTE" e sem nunca sobrescrever (ignore_changes):
-# - os que uma pessoa escolhe ou recebe de outro serviço (senha do administrador, senha do Grafana e chave da Groq)
+# - os que uma pessoa escolhe ou recebe de outro serviço (senha do administrador e chave da Groq)
 #   você digita no console do Vault, numa versão nova;
-# - os aleatórios da aplicação (JWT, HMAC da auditoria, senha do Redis e o par ML-DSA da governança) o próprio servidor
-#   gera na primeira subida, com os geradores da aplicação, e grava no Vault. Ninguém os vê.
+# - os aleatórios (JWT, HMAC da auditoria, senha do Redis, par ML-DSA da governança e senha do Grafana) o próprio servidor
+#   gera na primeira subida, com os geradores da aplicação, e grava no Vault. Ninguém os digita; a senha do Grafana, que
+#   só abre pelo túnel do Bastion, quem precisar lê no Vault.
 # O servidor lê os segredos pela identidade da instância (sem chave guardada nele) e os escreve num arquivo em /run, que
 # fica na memória e some ao desligar.
 
 locals {
   segredos_digitados = {
-    "admin-senha"   = "Senha do administrador (ADMIN_PASSWORD). O 2FA é ativado no primeiro login."
-    "grafana-senha" = "Senha do admin do Grafana (GRAFANA_ADMIN_PASSWORD)."
-    "groq-api-key"  = "Chave da Groq só para a demonstração (GROQ_API_KEY), separada da de desenvolvimento."
+    "admin-senha"  = "Senha do administrador (ADMIN_PASSWORD). O 2FA é ativado no primeiro login."
+    "groq-api-key" = "Chave da Groq só para a demonstração (GROQ_API_KEY), separada da de desenvolvimento."
   }
   segredo_gerado = "app-segredos-gerados"
 }
@@ -65,7 +65,7 @@ resource "oci_vault_secret" "gerado" {
   vault_id       = oci_kms_vault.cofre.id
   key_id         = oci_kms_key.mestra.id
   secret_name    = local.segredo_gerado
-  description    = "JWT_SECRET, AUDIT_HMAC_KEY, REDIS_PASSWORD e GOVERNANCA_DSA_KEY, gerados pelo próprio servidor na primeira subida (JSON)."
+  description    = "JWT_SECRET, AUDIT_HMAC_KEY, REDIS_PASSWORD, GOVERNANCA_DSA_KEY, FUMACA_SENHA e GRAFANA_ADMIN_PASSWORD, gerados pelo próprio servidor (JSON)."
   freeform_tags  = local.etiquetas
 
   secret_content {

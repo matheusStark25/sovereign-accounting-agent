@@ -208,11 +208,10 @@ def pilha(repositorio: str) -> int:
     agente.CONFIGURACAO.write_text(f"DOMINIO={cfg.dominio}\n", encoding="utf-8")
     executor, estado = agente.Executor(), agente.Estado()
     agente.extrair_pacote(executor, imagem, agente.pasta_da_versao(digest))  # o compose e o Caddyfile de dentro da imagem
-    # os geradores da própria imagem, como na primeira subida do servidor; as senhas que uma pessoa digita no Vault, aqui
-    # aleatórias
+    # os geradores da própria imagem, como na primeira subida do servidor; a senha que uma pessoa digita no Vault, aqui
+    # aleatória
     segredos = agente.gerar_segredos(executor, imagem)
-    segredos.update({"ADMIN_USERNAME": "admin", "ADMIN_TENANT": "sovereign", "ADMIN_PASSWORD": "Aa1-" + secrets.token_urlsafe(24),
-                     "GRAFANA_ADMIN_PASSWORD": secrets.token_urlsafe(24)})
+    segredos.update({"ADMIN_USERNAME": "admin", "ADMIN_TENANT": "sovereign", "ADMIN_PASSWORD": "Aa1-" + secrets.token_urlsafe(24)})
     agente.escrever_segredos(segredos)
     try:
         try:

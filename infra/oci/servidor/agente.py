@@ -55,13 +55,17 @@ FIREWALL = "/usr/local/sbin/sovereign-firewall-conteineres"
 PROJETO = "sovereign"
 
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-# Segredos que uma pessoa digita no Vault. A senha do administrador e a do Grafana precisam existir antes da primeira
-# subida: o administrador só nasce se ainda não houver nenhum usuário. A chave da Groq é opcional (sem ela, o sistema roda
-# só com cálculo e regras).
-DIGITADOS_OBRIGATORIOS = {"admin-senha": "ADMIN_PASSWORD", "grafana-senha": "GRAFANA_ADMIN_PASSWORD"}
+# Segredos que uma pessoa digita no Vault: só o que ninguém além dela pode escolher ou receber. A senha do administrador
+# precisa existir antes da primeira subida: o administrador só nasce se ainda não houver nenhum usuário. A chave da Groq é
+# opcional (sem ela, o sistema roda só com cálculo e regras).
+DIGITADOS_OBRIGATORIOS = {"admin-senha": "ADMIN_PASSWORD"}
 DIGITADOS_OPCIONAIS = {"groq-api-key": "GROQ_API_KEY"}
+# O resto o próprio servidor gera, uma vez só, e grava no Vault. A senha do Grafana está aqui: o Grafana só abre pelo túnel
+# do Bastion, e quem precisar dela lê no Vault. Um campo novo nesta lista é gerado também num servidor que já está no ar,
+# sem mexer nos que já existem.
 GERADOS = "app-segredos-gerados"
-CAMPOS_GERADOS = ("JWT_SECRET", "AUDIT_HMAC_KEY", "REDIS_PASSWORD", "GOVERNANCA_DSA_KEY", "FUMACA_SENHA")
+CAMPOS_GERADOS = ("JWT_SECRET", "AUDIT_HMAC_KEY", "REDIS_PASSWORD", "GOVERNANCA_DSA_KEY", "FUMACA_SENHA",
+                  "GRAFANA_ADMIN_PASSWORD")
 PENDENTE = "PENDENTE"
 INTERVALO_DOS_AVISOS = 4 * 3600
 VERSOES_GUARDADAS = 3
@@ -243,8 +247,9 @@ def ler_segredo(executor: Executor, cfg: Configuracao, nome: str) -> str:
     return base64.b64decode(conteudo["content"]).decode("utf-8")
 
 
-def gerar_segredos(executor: Executor, imagem: str) -> Dict[str, str]:
-    """Os aleatórios da aplicação, com os geradores dela, rodando na própria imagem conferida (nada sai do servidor)."""
+def gerar_segredos(executor: Executor, imagem: str, campos: Sequence[str] = CAMPOS_GERADOS) -> Dict[str, str]:
+    """Os aleatórios da aplicação, com os geradores dela, rodando na própria imagem conferida (nada sai do servidor). Gera
+    só os campos pedidos."""
 
     def gerar(*args: str) -> str:
         r = executor.rodar(["docker", "run", "--rm", "--network", "none", imagem, "python", "-m", "agente_v2.cli", *args])
@@ -252,23 +257,41 @@ def gerar_segredos(executor: Executor, imagem: str) -> Dict[str, str]:
             raise ErroDoAgente(f"o gerador {args[0]} falhou: {r.erro.strip()[:300]}")
         return r.saida.strip().splitlines()[-1].strip()
 
-    governanca = gerar("gerar-chave-governanca")
-    if not governanca.startswith("GOVERNANCA_DSA_KEY="):
-        raise ErroDoAgente("o gerador da chave de governança não devolveu GOVERNANCA_DSA_KEY=")
-    return {
-        "JWT_SECRET": gerar("gerar-segredo"),
-        "AUDIT_HMAC_KEY": gerar("gerar-segredo"),
-        "REDIS_PASSWORD": gerar("gerar-segredo"),
-        "GOVERNANCA_DSA_KEY": governanca.split("=", 1)[1],
-        # a política de senha da aplicação pede maiúscula, minúscula, número e símbolo
-        "FUMACA_SENHA": "Aa1-" + gerar("gerar-segredo"),
-    }
+    novos = {}
+    for campo in campos:
+        if campo == "GOVERNANCA_DSA_KEY":
+            governanca = gerar("gerar-chave-governanca")
+            if not governanca.startswith("GOVERNANCA_DSA_KEY="):
+                raise ErroDoAgente("o gerador da chave de governança não devolveu GOVERNANCA_DSA_KEY=")
+            novos[campo] = governanca.split("=", 1)[1]
+        elif campo == "FUMACA_SENHA":
+            # a política de senha da aplicação pede maiúscula, minúscula, número e símbolo
+            novos[campo] = "Aa1-" + gerar("gerar-segredo")
+        else:
+            novos[campo] = gerar("gerar-segredo")
+    return novos
+
+
+def _ler_gerados(bruto: str) -> Dict[str, str]:
+    if bruto.strip() == PENDENTE:
+        return {}
+    try:
+        gerados = json.loads(bruto)
+    except ValueError:
+        gerados = None
+    if not isinstance(gerados, dict):
+        raise ErroDoAgente(f"o segredo {GERADOS} não é um objeto JSON")  # sem mostrar o conteúdo, que é segredo
+    return gerados
 
 
 def garantir_gerados(executor: Executor, cfg: Configuracao, imagem: str) -> Dict[str, str]:
     bruto = ler_segredo(executor, cfg, GERADOS)
-    if bruto.strip() == PENDENTE:
-        novos = gerar_segredos(executor, imagem)
+    gerados = _ler_gerados(bruto)
+    faltando = [c for c in CAMPOS_GERADOS if not gerados.get(c)]
+    if faltando:
+        # só os que faltam: um segredo que já existe nunca muda (trocar o JWT_SECRET derrubaria as sessões, e o
+        # AUDIT_HMAC_KEY assina a trilha de auditoria)
+        novos = {**gerados, **gerar_segredos(executor, imagem, faltando)}
         conteudo = base64.b64encode(json.dumps(novos, sort_keys=True).encode("utf-8")).decode("ascii")
         # o conteúdo vai num arquivo em /run (memória, só o root lê), montado só para leitura no contêiner da OCI CLI, e
         # nunca na linha de comando, que outros processos do servidor conseguem ler
@@ -283,8 +306,7 @@ def garantir_gerados(executor: Executor, cfg: Configuracao, imagem: str) -> Dict
                 entrada.unlink()
         if not r.ok:
             raise ErroDoAgente(f"não consegui gravar os segredos gerados no Vault: {r.erro.strip()[:300]}")
-        bruto = ler_segredo(executor, cfg, GERADOS)  # confere o que ficou gravado
-    gerados = json.loads(bruto)
+        gerados = _ler_gerados(ler_segredo(executor, cfg, GERADOS))  # confere o que ficou gravado
     faltando = [c for c in CAMPOS_GERADOS if not gerados.get(c)]
     if faltando:
         raise ErroDoAgente(f"o segredo {GERADOS} não tem: {', '.join(faltando)}")
