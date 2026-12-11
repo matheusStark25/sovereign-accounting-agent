@@ -453,6 +453,31 @@ def limpar_versoes(estado: Estado) -> None:
 
 
 # ------------------------------------------------------------------------------------------------- teste de fumaça
+# Verificações a mais que a própria versão traz no pacote assinado (implantacao/fumaca.json), por exemplo
+# {"get_com_status_ok": ["/mcp/health"]}: cada caminho, pedido por GET no endereço público, precisa responder um JSON com
+# "status": "ok". O agente fica gravado no servidor desde a primeira subida; assim, um serviço novo entra no teste de
+# fumaça (e na volta automática de versão) só com um commit, sem mexer no servidor.
+FUMACA_DO_PACOTE = "fumaca.json"
+CAMINHO_SEGURO = re.compile(r"(/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}){1,8}")
+MAXIMO_DE_VERIFICACOES = 10
+
+
+def verificacoes_do_pacote(pasta: Path) -> List[str]:
+    arquivo = pasta / FUMACA_DO_PACOTE
+    if not arquivo.is_file():
+        return []
+    try:
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ErroDoAgente(f"{FUMACA_DO_PACOTE} ilegível: {exc}") from exc
+    caminhos = dados.get("get_com_status_ok") if isinstance(dados, dict) else None
+    if (not isinstance(caminhos, list) or len(caminhos) > MAXIMO_DE_VERIFICACOES
+            or not all(isinstance(c, str) and CAMINHO_SEGURO.fullmatch(c) for c in caminhos)):
+        raise ErroDoAgente(f"{FUMACA_DO_PACOTE} inválido: espere {{\"get_com_status_ok\": [\"/caminho\", ...]}}, com até "
+                           f"{MAXIMO_DE_VERIFICACOES} caminhos simples (sem consulta, sem '..')")
+    return caminhos
+
+
 def teste_de_fumaca(executor: Executor, cfg: Configuracao, digest: str, senha: str) -> List[str]:
     """As falhas encontradas (vazio = passou). Vai pelo endereço público com o certificado de verdade (o --resolve só
     evita depender do DNS de fora e de o servidor alcançar o próprio IP público)."""
@@ -474,6 +499,15 @@ def teste_de_fumaca(executor: Executor, cfg: Configuracao, digest: str, senha: s
     saude = chamar("/health")
     if saude is not None and saude.get("status") != "ok":
         falhas.append(f"/health: {saude}")
+    try:
+        extras = verificacoes_do_pacote(pasta_da_versao(digest))
+    except ErroDoAgente as exc:
+        falhas.append(str(exc))
+        extras = []
+    for caminho in extras:
+        resposta = chamar(caminho)
+        if resposta is not None and resposta.get("status") != "ok":
+            falhas.append(f"{caminho}: status {resposta.get('status')!r}, esperado 'ok'")
     # a senha e o token vão pela entrada padrão do curl, nunca na linha de comando (outros processos conseguem ler)
     login = chamar("/token", "--data-urlencode", "username=fumaca", "--data-urlencode", "password@-", entrada=senha)
     token = (login or {}).get("access_token")

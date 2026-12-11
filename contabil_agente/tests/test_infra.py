@@ -710,3 +710,11 @@ def test_publicacao_sobe_a_imagem_testada_assina_o_indice_e_so_depois_move_a_tag
     variaveis = ler("infra/oci/variables.tf")
     assert re.search(r'default\s+=\s+"https://github\.com/matheusStark25/sovereign-accounting-agent/\.github/workflows/ci\.yml@refs/heads/main"', variaveis)
     assert re.search(r'default\s+=\s+"ghcr\.io/matheusstark25/sovereign-accounting-agent"', variaveis)
+
+
+def test_nenhum_log_de_acesso_guarda_o_ip_de_quem_chama():
+    # a política de privacidade do conector diz que o IP não fica guardado: nem o Caddy nem a API gravam log de acesso
+    caddy = [linha.split("#")[0].strip() for linha in (RAIZ / "implantacao" / "Caddyfile").read_text(encoding="utf-8").splitlines()]
+    assert not any(linha == "log" or linha.startswith("log ") or linha.startswith("log{") for linha in caddy)
+    comando = next(linha for linha in (RAIZ / "Dockerfile").read_text(encoding="utf-8").splitlines() if linha.startswith("CMD"))
+    assert "uvicorn" in comando and '"--no-access-log"' in comando

@@ -57,6 +57,8 @@ class Falso:
         self.dns = True
         self.avisos = []
         self.gerados = 0
+        self.pacote = {}  # arquivos a mais no pacote da imagem (/opt/implantacao)
+        self.respostas = {}  # caminho -> resposta JSON de verificações a mais
 
     # quantos comandos de um tipo foram chamados
     def contar(self, *prefixo):
@@ -96,6 +98,8 @@ class Falso:
         if args[:2] == ["docker", "cp"]:
             destino = Path(args[-1])
             (destino / "compose.yml").write_text("services: {}\n", encoding="utf-8")
+            for nome, conteudo in self.pacote.items():
+                (destino / nome).write_text(conteudo, encoding="utf-8")
             return R(0)
         if args[:2] == ["docker", "rm"]:
             return R(0)
@@ -136,6 +140,9 @@ class Falso:
         url = args[-1]
         if self.no_ar in self.quebradas:
             return R(22, "", "The requested URL returned error: 502")
+        for caminho, resposta in self.respostas.items():
+            if url.endswith(caminho):
+                return R(0, json.dumps(resposta))
         if url.endswith("/health"):
             return R(0, '{"status": "ok"}')
         if url.endswith("/token"):
@@ -515,3 +522,43 @@ def test_estado_sobrevive_a_gravacao_e_a_leitura(pastas):
     estado = agente.Estado(atual=D1, anterior=D2, fumaca_ok=True, recusados=[D2])
     estado.gravar()
     assert agente.Estado.ler() == estado
+
+
+# ----------------------------------------------------------------------------- verificações que a versão traz no pacote
+def test_verificacao_do_pacote_entra_no_teste_de_fumaca_e_a_versao_que_falha_volta(pastas):
+    falso, estado = Falso(), agente.Estado()
+    rodar(falso, estado, D1)
+    falso.pacote = {"fumaca.json": json.dumps({"get_com_status_ok": ["/mcp/health"]})}
+    falso.respostas = {"/mcp/health": {"status": "falhou"}}
+    rodar(falso, estado, D2)
+    assert estado.atual == D1 and D2 in estado.recusados and falso.no_ar == D1  # o conector quebrado não fica no ar
+    chamados = [args[-1] for args, _, _ in falso.chamadas if args[0] == "curl"]
+    assert f"https://{CFG.dominio}/mcp/health" in chamados
+
+
+def test_verificacao_do_pacote_que_responde_ok_deixa_a_versao_no_ar(pastas):
+    falso, estado = Falso(), agente.Estado()
+    falso.pacote = {"fumaca.json": json.dumps({"get_com_status_ok": ["/mcp/health"]})}
+    falso.respostas = {"/mcp/health": {"status": "ok", "ferramentas": 5}}
+    rodar(falso, estado, D1)
+    assert estado.atual == D1 and estado.fumaca_ok
+
+
+@pytest.mark.parametrize("conteudo", [
+    "{nao e json",
+    json.dumps(["/mcp/health"]),
+    json.dumps({"get_com_status_ok": ["/../segredos"]}),
+    json.dumps({"get_com_status_ok": ["/mcp/health?x=1"]}),
+    json.dumps({"get_com_status_ok": ["https://outro.exemplo/health"]}),
+    json.dumps({"get_com_status_ok": ["/a"] * 11}),
+])
+def test_fumaca_json_invalido_reprova_a_versao(pastas, conteudo):
+    pasta = pastas / "pacote"
+    pasta.mkdir()
+    (pasta / "fumaca.json").write_text(conteudo, encoding="utf-8")
+    with pytest.raises(agente.ErroDoAgente, match="fumaca.json"):
+        agente.verificacoes_do_pacote(pasta)
+
+
+def test_sem_fumaca_json_nada_muda(pastas):
+    assert agente.verificacoes_do_pacote(pastas) == []

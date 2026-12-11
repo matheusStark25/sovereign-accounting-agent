@@ -23,8 +23,6 @@
 		header_up -X-Tenant-ID
 		header_up -X-User-Roles
 	}
-	log {
-		output stdout
-		format json
-	}
+	# Sem log de acesso (sem a diretiva log, o Caddy não grava nenhum): o IP de quem chama o site e o conector não fica
+	# guardado. A API também não grava (uvicorn --no-access-log). O que acontece com o serviço sai nas métricas, sem IP.
 }
