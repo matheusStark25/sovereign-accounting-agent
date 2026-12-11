@@ -4,6 +4,7 @@
 
 # --- API ---
 fastapi>=0.115
+anyio>=4.5             # grupo de threads só do conector MCP (agente_v2/rotas_conector.py); já vinha com o FastAPI
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 pydantic>=2.7

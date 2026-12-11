@@ -3,3 +3,4 @@ pytest>=8
 flake8>=7
 kyber-py>=1.2          # 2ª implementação de ML-KEM, só para a verificação cruzada (tests/test_pqc_independente.py)
 dilithium-py>=1.5      # 2ª implementação de ML-DSA, idem
+mcp==2.3.0             # SDK oficial do MCP, só no teste com um cliente de verdade (agente_v2/tests/test_conector_cliente_real.py)

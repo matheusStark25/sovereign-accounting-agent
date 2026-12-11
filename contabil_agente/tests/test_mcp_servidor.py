@@ -50,7 +50,14 @@ def test_initialize_combina_a_versao_e_anuncia_as_ferramentas():
 
 def test_versao_desconhecida_recebe_a_mais_nova_do_servidor():
     resultado = ServidorMCP(hoje=HOJE).tratar(pedido(1, "initialize", {"protocolVersion": "1999-01-01"}))["result"]
-    assert resultado["protocolVersion"] == "2025-06-18"
+    assert resultado["protocolVersion"] == "2025-11-25"
+
+
+def test_versao_2025_11_25_tem_saida_estruturada():
+    servidor = ServidorMCP(hoje=HOJE)
+    assert servidor.tratar(pedido(1, "initialize", {**CLIENTE, "protocolVersion": "2025-11-25"}))["result"]["protocolVersion"] == "2025-11-25"
+    resultado = servidor.tratar(pedido(2, "tools/call", {"name": "calcular", "arguments": {"tipo": "inss", "dados": {"salario": 3000}}}))["result"]
+    assert "structuredContent" in resultado and resultado["isError"] is False
 
 
 def test_notificacao_e_resposta_do_cliente_nao_tem_resposta(servidor):

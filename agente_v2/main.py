@@ -69,6 +69,7 @@ from .auth import exigir, get_auth, token_da_requisicao, usuario_atual
 from .config import settings
 from .logging_setup import setup_logging
 from .rotas_agentes import instalar_agentes
+from .rotas_conector import instalar_conector
 from .rotas_voz import instalar_voz
 from .vault_client import VaultClient, carregar_segredos
 
@@ -842,6 +843,9 @@ def create_app(
         _auditar(request, "audit_anchored", usuario, "Âncora da trilha publicada", seq=publicado["ancora"]["seq"],
                  destinos=[r["destino"] for r in publicado["recibos"]])
         return publicado
+
+    # ------------------------------------------------- conector remoto (MCP por HTTP)
+    instalar_conector(app, _auditar)
 
     # ------------------------------------------------------------------- web
     if WEB_DIR.is_dir():
