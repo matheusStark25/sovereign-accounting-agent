@@ -75,3 +75,7 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# pacote do app do ChatGPT (montado por lojas/chatgpt/montar_pacote.py)
+lojas/chatgpt/dist/
+lojas/divulgacao/dist/

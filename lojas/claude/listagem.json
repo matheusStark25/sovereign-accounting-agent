@@ -1,0 +1,30 @@
+{
+  "url_do_servidor": "https://sovereign-agent.duckdns.org/mcp",
+  "nome": "Sovereign Accounting Agent",
+  "frase_curta": "Brazilian payroll and tax calculations with official tables: termination (rescisão), vacation (férias), 13th salary, INSS, IRRF 2026 (Lei 15.270), FGTS, payslip and pró-labore.",
+  "descricao": "Cálculos trabalhistas e fiscais do Brasil com as tabelas oficiais: rescisão (sem justa causa, justa causa, pedido de demissão e acordo), férias com 1/3, 13º salário, INSS e IRRF 2026 com a redução da Lei 15.270/2025, FGTS, holerite, pró-labore, GPS, DAS do MEI e DARF em atraso. Também consulta 12 leis, entre elas a CLT, citando o artigo com o link oficial. Cada número sai de um motor de cálculo com aritmética decimal exata, não do modelo. Se falta um dado, a ferramenta pergunta; se não há tabela oficial para o período, ela avisa em vez de estimar. Não pede conta, não aceita nome, CPF ou CNPJ e não grava os valores calculados. O resultado é informativo: confirme com um profissional de contabilidade antes de pagar ou assinar.\n\nBrazilian payroll and tax calculations with the official tables: termination pay, vacation, 13th salary, INSS and IRRF 2026 with the Law 15,270/2025 reduction, FGTS, payslip, owner's pay (pró-labore), GPS, MEI DAS and late DARF, plus a search of 12 Brazilian laws, including the CLT, that cites the article. Numbers come from an exact decimal calculation engine, not from the model; missing data is asked for, and periods without an official table are refused instead of estimated. No account and no personal data; the values you send are not stored. Results are informative and should be confirmed by an accounting professional.",
+  "categorias_preferidas": [
+    "Finance",
+    "Productivity",
+    "Legal"
+  ],
+  "documentacao": "https://sovereign-agent.duckdns.org/en/docs/",
+  "privacidade": "https://sovereign-agent.duckdns.org/en/privacy/",
+  "suporte": "https://sovereign-agent.duckdns.org/en/support/",
+  "slug": "sovereign-accounting-agent",
+  "icone": "agente_v2/web/assets/icone-512.png",
+  "casos_de_uso": [
+    "Calculate a Brazilian termination (rescisão) for any dismissal type, with notice, vacation, 13th salary and the FGTS fine.",
+    "Check a monthly payslip: INSS, IRRF with the 2026 rules (Lei 15.270), FGTS and net pay.",
+    "Calculate vacation, 13th salary, pró-labore, the self-employed GPS, the MEI DAS or a late DARF.",
+    "Look up what the CLT and other Brazilian laws say, with the article cited and linked."
+  ],
+  "antes_de_conectar": "Nothing: no account, no plan and no setup.",
+  "le_ou_escreve": "Read only. The tools calculate and return results; nothing is written, changed or sent anywhere.",
+  "autenticacao": "None. The tools are public, read-only calculations and take no personal data.",
+  "api": "First-party: the MCP server and the calculation engine are the developer's own; no third-party API is called.",
+  "dados_de_saude": false,
+  "conteudo_patrocinado": false,
+  "empresa": "Matheus (independent developer)",
+  "site": "https://sovereign-agent.duckdns.org/en/"
+}

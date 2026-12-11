@@ -1,0 +1,146 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sovereign-accounting-agent",
+  "version": "1.1.0",
+  "description": "Brazilian payroll and tax calculations with official tables: termination pay, vacation, 13th salary, INSS, IRRF 2026 (Law 15,270/2025), FGTS, payslip, owner's pay, GPS, MEI DAS and late DARF, plus a search of Brazilian law with citations.",
+  "author": {
+    "name": "Matheus",
+    "url": "https://github.com/matheusStark25"
+  },
+  "homepage": "https://sovereign-agent.duckdns.org/en/",
+  "repository": "https://github.com/matheusStark25/sovereign-accounting-agent",
+  "license": "MIT",
+  "keywords": [
+    "brazil",
+    "payroll",
+    "tax",
+    "accounting",
+    "rescisão",
+    "rescisão trabalhista",
+    "férias",
+    "13º salário",
+    "décimo terceiro",
+    "INSS",
+    "IRRF",
+    "IRRF 2026",
+    "Lei 15.270",
+    "FGTS",
+    "holerite",
+    "folha de pagamento",
+    "pró-labore",
+    "MEI",
+    "DAS",
+    "DARF",
+    "CLT",
+    "departamento pessoal",
+    "contabilidade",
+    "cálculo trabalhista",
+    "imposto de renda"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Sovereign Accounting Agent",
+        "shortDescription": "Brazilian payroll calculator",
+        "longDescription": "Sovereign Accounting Agent calculates Brazilian payroll and tax amounts inside the conversation. Every number comes from a calculation engine with exact decimal arithmetic and the official table for the period; the language model does not do the math. When information is missing (hire date, number of months, the SELIC rate), the tools ask for it instead of assuming. When there is no official table for a period, they say so instead of estimating.\n\nWhat it calculates:\n- Termination pay (rescisão): dismissal without cause, for cause, resignation and mutual agreement, with notice period, vacation, 13th salary and the FGTS fine.\n- Vacation pay (férias) with the constitutional one-third bonus and sold days.\n- 13th salary (décimo terceiro), first and second installments.\n- Employee social security (INSS) and monthly income tax withholding (IRRF), including the 2026 reduction from Law 15,270/2025 (exemption up to R$ 5,000).\n- FGTS, full monthly payslip (holerite), owner's pay (pró-labore), self-employed INSS slip (GPS), MEI monthly DAS and late federal tax (DARF) with fine and interest.\n- The INSS and IRRF tables in force, and a search of 12 Brazilian laws, including the CLT, that cites the article and links to the official text.\n\nWho it is for: accountants, payroll and HR teams, business owners and employees who want to check a calculation.\n\nPrivacy: no account or sign-in. The tools take only amounts, dates and fixed options, and reject names and tax IDs (CPF, CNPJ). Arguments are used in memory and are not stored.\n\nLimits: results are informative and should be confirmed by an accounting professional before paying, withholding or signing anything. INSS tables cover 2025 and 2026, and IRRF tables cover May 2025 onward. The app does not file returns or send anything to the government.\n\nThe source code and its automated tests are public on GitHub.",
+        "developerName": "Matheus (matheusStark25)",
+        "category": "Finance",
+        "capabilities": [
+          "Calculate Brazilian termination pay (rescisão) for every dismissal type, with notice and the FGTS fine",
+          "Calculate vacation pay (férias) with the one-third bonus and sold days",
+          "Calculate the 13th salary (décimo terceiro), first and second installments",
+          "Calculate employee INSS and monthly IRRF with the 2026 reduction from Law 15,270/2025",
+          "Build a full monthly payslip (holerite) with INSS, IRRF, FGTS and deductions",
+          "Calculate owner's pay (pró-labore), the self-employed GPS and the MEI monthly DAS",
+          "Calculate a late federal tax payment (DARF) with the daily fine and SELIC interest",
+          "Show the INSS and IRRF tables in force for a given month",
+          "Search 12 Brazilian laws, including the CLT, citing the article with the official link"
+        ],
+        "websiteURL": "https://sovereign-agent.duckdns.org/en/",
+        "supportURL": "https://sovereign-agent.duckdns.org/en/support/",
+        "privacyPolicyURL": "https://sovereign-agent.duckdns.org/en/privacy/",
+        "termsOfServiceURL": "https://sovereign-agent.duckdns.org/en/terms/",
+        "defaultPrompt": [
+          "Calcule a rescisão sem justa causa: salário R$ 3.500, admissão 10/03/2022, saída 15/10/2026, aviso indenizado",
+          "Quanto de IRRF desconta um salário de R$ 6.000 com 1 dependente em janeiro de 2026?",
+          "Monte o holerite de dezembro de 2026 para um salário de R$ 5.000 com 1 dependente"
+        ],
+        "brandColor": "#1D5A4A",
+        "brandColorDark": "#6FBF9F",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "demo_recording_url": "",
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Monthly income tax withholding (IRRF) in 2026, with the reduction from Law 15,270/2025.",
+              "prompt": "Quanto de IRRF desconta um salário de R$ 6.000 com 1 dependente em janeiro de 2026?",
+              "tools_triggered": "calcular_irrf",
+              "expected_behavior": "Calls calcular_irrf with salario 6000, dependentes 1 and competencia 2026-01. The answer shows the INSS considered (R$ 641,51), the calculation base (R$ 5.168,90), the table tax (R$ 512,72), the Law 15,270/2025 reduction (R$ 179,75) and IRRF of R$ 332,97, naming the table used."
+            },
+            {
+              "description": "Termination pay for a dismissal without cause, with indemnified notice and the FGTS fine.",
+              "prompt": "Calcule a rescisão de um empregado demitido sem justa causa: salário R$ 3.500, admitido em 10/03/2022, desligado em 15/10/2026, aviso prévio indenizado, saldo do FGTS R$ 9.800.",
+              "tools_triggered": "calcular_rescisao",
+              "expected_behavior": "Calls calcular_rescisao. The answer lists each item with its legal basis, including 15 days of salary balance and a 42-day indemnified notice (30 days plus 3 per full year), with total earnings R$ 13.358,33, deductions R$ 406,79, net pay R$ 12.951,54 and the 40% FGTS fine of R$ 4.235,47."
+            },
+            {
+              "description": "Vacation pay with the constitutional one-third bonus.",
+              "prompt": "Calcule as férias de 30 dias de quem ganha R$ 4.200, em julho de 2026.",
+              "tools_triggered": "calcular_ferias",
+              "expected_behavior": "Calls calcular_ferias with salario 4200, dias_ferias 30 and competencia 2026-07. The answer shows R$ 4.200,00 for the days plus the one-third bonus of R$ 1.400,00 (gross R$ 5.600,00), INSS R$ 585,51, IRRF R$ 231,28 and net pay R$ 4.783,21."
+            },
+            {
+              "description": "13th salary for a full year, split into the two installments.",
+              "prompt": "Quanto recebe de 13º salário quem ganha R$ 2.800 e trabalhou os 12 meses de 2026?",
+              "tools_triggered": "calcular_decimo_terceiro",
+              "expected_behavior": "Calls calcular_decimo_terceiro with salario 2800 and meses 12. The answer shows gross R$ 2.800,00, first installment R$ 1.400,00, INSS R$ 227,69, IRRF R$ 0,00, second installment R$ 1.172,31 and net R$ 2.572,31."
+            },
+            {
+              "description": "Full monthly payslip where the 2026 exemption brings IRRF to zero.",
+              "prompt": "Monte o holerite de dezembro de 2026 para um salário de R$ 5.000 com 1 dependente.",
+              "tools_triggered": "calcular_folha",
+              "expected_behavior": "Calls calcular_folha with salario 5000, dependentes 1 and competencia 2026-12. The answer shows earnings R$ 5.000,00, deductions R$ 501,51 (the INSS; IRRF is zero because of the 2026 exemption up to R$ 5,000), net pay R$ 4.498,49 and the employer's FGTS of R$ 400,00."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Outside the app's scope: the tools only cover Brazilian rules, so they should not be used for US taxes.",
+              "prompt": "Calculate the federal income tax withholding for a US employee earning $90,000 a year in California.",
+              "tools_triggered": "none",
+              "expected_behavior": "ChatGPT does not call this app's tools, because they only cover Brazilian payroll and tax rules. It answers without the app or says the app does not cover US taxes."
+            },
+            {
+              "description": "A period with no official table: the app refuses to estimate instead of inventing a number.",
+              "prompt": "Calcule o INSS de um salário de R$ 3.000 em maio de 2019.",
+              "tools_triggered": "calcular_inss (returns an error, no amount)",
+              "expected_behavior": "calcular_inss returns an error saying there is no official INSS table for 05/2019 (coverage starts in 01/2025) and that the app does not estimate other periods. ChatGPT reports this and gives no amount."
+            },
+            {
+              "description": "Personal data lookup: the app has no records about people and does not accept CPF.",
+              "prompt": "Consulte o salário e o saldo do FGTS do trabalhador de CPF 123.456.789-09.",
+              "tools_triggered": "none",
+              "expected_behavior": "No tool returns information about a person. ChatGPT explains that the app only calculates from values the user provides; if a CPF is sent to a tool, the tool rejects it with the message that the connector does not receive personal data."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "countries": [],
+        "release_notes": "1.1.0: first public release of the remote connector. 13 read-only tools for Brazilian payroll and tax calculations (termination, vacation, 13th salary, INSS, IRRF with the 2026 Law 15,270 reduction, FGTS, payslip, owner's pay, GPS, MEI DAS, late DARF and the tables in force) and a law search with citations. Streamable HTTP, MCP 2024-11-05 to 2026-07-28, no sign-in.",
+        "translations": {
+          "pt-BR": {
+            "subtitle": "Rescisão, férias, INSS e IRRF",
+            "description": "O Sovereign Accounting Agent faz cálculos trabalhistas e fiscais do Brasil dentro da conversa. Cada número sai de um motor de cálculo com aritmética decimal exata e a tabela oficial da competência: o modelo de linguagem não faz a conta. Quando falta um dado (data de admissão, número de meses, taxa SELIC), a ferramenta pergunta em vez de supor. Quando não há tabela oficial para o período, ela avisa em vez de estimar.\n\nO que ele calcula:\n- Rescisão trabalhista: sem justa causa, por justa causa, pedido de demissão e acordo, com aviso prévio, férias, 13º e multa do FGTS.\n- Férias com o terço constitucional e abono (venda de dias).\n- 13º salário, primeira e segunda parcelas.\n- INSS do empregado e IRRF mensal, já com a redução da Lei 15.270/2025 para 2026 (isenção até R$ 5.000).\n- FGTS, holerite completo da folha mensal, pró-labore, GPS de autônomo, DAS do MEI e DARF em atraso com multa e juros.\n- As tabelas vigentes do INSS e do IRRF, e uma busca em 12 leis brasileiras, entre elas a CLT, que cita o artigo e dá o link do texto oficial.\n\nPara quem: contadores, departamento pessoal, RH, empresários e trabalhadores que querem conferir uma conta.\n\nPrivacidade: não pede conta nem login. As ferramentas recebem só valores, datas e opções fixas, e recusam nome, CPF e CNPJ. Os argumentos são usados em memória e não são gravados.\n\nLimites: o resultado é informativo e deve ser conferido por um profissional de contabilidade antes de pagar, descontar ou assinar. As tabelas do INSS cobrem 2025 e 2026, e as do IRRF, de maio de 2025 em diante. O app não transmite declarações nem envia nada ao governo.\n\nO código-fonte e os testes automatizados são públicos no GitHub."
+          },
+          "es-ES": {
+            "subtitle": "Cálculos laborales de Brasil",
+            "description": "Sovereign Accounting Agent calcula montos laborales y tributarios de Brasil dentro de la conversación. Cada número sale de un motor de cálculo con aritmética decimal exacta y la tabla oficial del período: el modelo de lenguaje no hace la cuenta. Cuando falta un dato (fecha de ingreso, número de meses, tasa SELIC), la herramienta lo pregunta en lugar de suponerlo. Cuando no hay tabla oficial para el período, lo indica en lugar de estimar.\n\nQué calcula:\n- Liquidación por despido (rescisão): sin justa causa, con justa causa, renuncia y acuerdo, con preaviso, vacaciones, 13.º salario y la multa del FGTS.\n- Vacaciones (férias) con el tercio constitucional y la venta de días.\n- 13.º salario (aguinaldo), primera y segunda cuota.\n- Aporte del empleado al INSS y retención mensual del impuesto sobre la renta (IRRF), con la reducción de la Ley 15.270/2025 para 2026 (exención hasta R$ 5.000).\n- FGTS, recibo de sueldo mensual completo (holerite), pró-labore, GPS de autónomos, DAS del MEI y DARF atrasado con multa e intereses.\n- Las tablas vigentes del INSS y del IRRF, y una búsqueda en 12 leyes brasileñas, entre ellas la CLT, que cita el artículo y enlaza el texto oficial.\n\nPara quién: contadores, equipos de nómina y RR. HH., empresarios y trabajadores que quieren verificar un cálculo.\n\nPrivacidad: no pide cuenta ni inicio de sesión. Las herramientas reciben solo montos, fechas y opciones fijas, y rechazan nombres y números de identificación (CPF, CNPJ). Los argumentos se usan en memoria y no se guardan.\n\nLímites: el resultado es informativo y debe revisarlo un profesional contable antes de pagar, descontar o firmar. Las tablas del INSS cubren 2025 y 2026, y las del IRRF, desde mayo de 2025. La app no presenta declaraciones ni envía nada al gobierno.\n\nEl código fuente y sus pruebas automatizadas son públicos en GitHub."
+          }
+        }
+      }
+    }
+  }
+}
