@@ -576,7 +576,7 @@ def _privacidade(idioma: str) -> str:
 
       <h2>Para que usamos e com que base</h2>
       <ul>
-        <li>fazer o cálculo pedido (execução do serviço solicitado);</li>
+        <li>fazer o cálculo pedido (execução do serviço que a própria pessoa pede, LGPD art. 7º, V);</li>
         <li>evitar abuso e manter o serviço no ar (legítimo interesse, LGPD art. 7º, IX);</li>
         <li>medir o uso de forma agregada, como número de chamadas, ferramentas mais usadas, erros e pessoas diferentes
           por dia e por mês (legítimo interesse).</li>
@@ -587,13 +587,23 @@ def _privacidade(idioma: str) -> str:
       <h2>Com quem os dados passam</h2>
       <p>Só com quem mantém a infraestrutura: a Oracle Cloud Infrastructure, que hospeda o servidor; o DuckDNS, que
         fornece o nome do domínio; e o Let's Encrypt, que emite o certificado HTTPS. Nenhum deles recebe cópia do registro
-        de uso, que fica só no disco do servidor.</p>
-      <p>O servidor fica num data center da Oracle em Ashburn, nos Estados Unidos. Os pedidos ao conector são tratados lá,
-        e o registro de uso fica guardado lá.</p>
+        de uso: ele fica no disco do servidor e nas cópias de segurança desse disco.</p>
+
+      <h2>Transferência internacional</h2>
+      <p>O servidor fica na região us-ashburn-1 da Oracle, em Ashburn, na Virgínia (Estados Unidos). Os pedidos ao conector
+        são tratados lá, e o registro de uso e as cópias de segurança do disco ficam na mesma região. Por isso há
+        transferência internacional de dados, nos termos do art. 33 da LGPD.</p>
+      <p>A transferência é necessária para fazer o cálculo que a própria pessoa pede (LGPD, art. 33, IX, com o art. 7º, V).
+        Só o mínimo chega ao servidor: os números e as datas do cálculo, que não são gravados; o endereço IP, que fica só na
+        memória por um minuto; e os códigos de visitante, que não guardam o IP nem o identificador original. Quem usa o
+        conector pelo ChatGPT ou pelo Claude já tem a conversa tratada nos Estados Unidos por essas plataformas, conforme as
+        políticas delas.</p>
 
       <h2>Por quanto tempo</h2>
       <ul>
         <li>registro de uso: 400 dias, depois apagado automaticamente;</li>
+        <li>cópias de segurança do disco: uma por dia, guardadas por 3 dias; nelas o registro de uso e os segredos dos
+          códigos de visitante podem durar até 3 dias a mais;</li>
         <li>segredos dos códigos de visitante: trocados a cada dia e a cada mês, como descrito acima;</li>
         <li>limite de uso: um minuto, só em memória;</li>
         <li>registros de funcionamento: até o limite de tamanho descrito acima;</li>
@@ -672,7 +682,7 @@ def _privacidade(idioma: str) -> str:
 
       <h2>Purposes and legal basis</h2>
       <ul>
-        <li>to perform the requested calculation (performance of the requested service);</li>
+        <li>to perform the requested calculation (performance of the service the person requests, LGPD art. 7, V);</li>
         <li>to prevent abuse and keep the service running (legitimate interest, LGPD art. 7, IX);</li>
         <li>to measure usage in aggregate, such as number of calls, most used tools, errors and distinct people per day and
           per month (legitimate interest).</li>
@@ -683,13 +693,23 @@ def _privacidade(idioma: str) -> str:
       <h2>Who else handles data</h2>
       <p>Only infrastructure providers: Oracle Cloud Infrastructure, which hosts the server; DuckDNS, which provides the
         domain name; and Let's Encrypt, which issues the HTTPS certificate. None of them is sent a copy of the usage
-        records, which stay on the server's disk.</p>
-      <p>The server runs in an Oracle data center in Ashburn, in the United States. Requests to the connector are processed
-        there, and the usage records are stored there.</p>
+        records: they stay on the server's disk and in that disk's backups.</p>
+
+      <h2>International transfer</h2>
+      <p>The server runs in Oracle's us-ashburn-1 region, in Ashburn, Virginia (United States). Requests to the connector
+        are processed there, and the usage records and the disk backups stay in the same region. This is an international
+        transfer of data under art. 33 of the LGPD.</p>
+      <p>The transfer is necessary to perform the calculation the person requests (LGPD, art. 33, IX, with art. 7, V). Only
+        the minimum reaches the server: the amounts and dates of the calculation, which are not stored; the IP address, kept
+        only in memory for one minute; and visitor codes, which keep neither the IP nor the original identifier. People who
+        use the connector through ChatGPT or Claude already have their conversation processed in the United States by those
+        platforms, under their own policies.</p>
 
       <h2>Retention</h2>
       <ul>
         <li>usage records: 400 days, then deleted automatically;</li>
+        <li>disk backups: one per day, kept for 3 days; usage records and visitor code secrets may last up to 3 more days
+          in them;</li>
         <li>visitor code secrets: replaced every day and every month, as described above;</li>
         <li>rate limiting: one minute, in memory only;</li>
         <li>operational logs: up to the size limit described above;</li>

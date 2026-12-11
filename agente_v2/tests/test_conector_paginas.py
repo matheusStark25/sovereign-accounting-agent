@@ -63,10 +63,10 @@ def test_paginas_publicas_sem_promessa_que_nao_foi_medida(nome):
 @pytest.mark.parametrize("arquivo, trechos", [
     ("privacidade/index.html", ["HMAC-SHA256", "400 dias", "não são gravados", "não é gravado", "LGPD", "15 dias", "cookies",
                                 "Oracle Cloud Infrastructure", "não grava registro de acesso",
-                                "5 arquivos de 20 MB", "trilha de auditoria", "Ashburn, nos Estados Unidos"]),
+                                "5 arquivos de 20 MB", "trilha de auditoria", "us-ashburn-1", "art. 33, IX", "guardadas por 3 dias"]),
     ("en/privacy/index.html", ["HMAC-SHA256", "400 days", "are not stored", "is not stored", "LGPD", "15 days",
                                "cookies", "Oracle Cloud Infrastructure", "keeps no access log",
-                               "5 files of 20 MB", "audit trail", "Ashburn, in the United States"]),
+                               "5 files of 20 MB", "audit trail", "us-ashburn-1", "art. 33, IX", "kept for 3 days"]),
 ])
 def test_politica_diz_o_que_coleta_por_quanto_tempo_e_para_que(arquivo, trechos):
     texto = " ".join((WEB_DIR / arquivo).read_text(encoding="utf-8").split())
