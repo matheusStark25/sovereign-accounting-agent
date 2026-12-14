@@ -27,6 +27,9 @@ com sublinhado duplo, as premissas e as tabelas usadas.*
 
 ## Use no Claude, no ChatGPT ou em qualquer cliente MCP
 
+> **Situação:** o servidor deste endereço está sendo montado, e os links desta seção ainda não respondem. Até lá, as
+> ferramentas de cálculo rodam no seu próprio computador pelo [servidor MCP](#servidor-mcp).
+
 As ferramentas de cálculo também são um **conector MCP remoto e gratuito**, sem conta e sem dado pessoal:
 `https://sovereign-agent.duckdns.org/mcp` (Streamable HTTP, sem autenticação, ferramentas só de leitura, MCP de
 2024-11-05 a 2026-07-28). Como conectar, as 13 ferramentas, exemplos de pedidos e os limites estão na

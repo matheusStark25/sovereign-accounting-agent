@@ -31,6 +31,9 @@ engine, with the double-underlined total, the assumptions and the tax tables use
 
 ## Use it in Claude, ChatGPT or any MCP client
 
+> **Status:** the server for this address is being set up, so the links in this section don't answer yet. Until then,
+> the calculation tools run on your own computer through the [MCP server](#mcp-server).
+
 The calculation tools are also a **free remote MCP connector**, with no account and no personal data:
 `https://sovereign-agent.duckdns.org/mcp` (Streamable HTTP, no authentication, read-only tools, MCP 2024-11-05 to
 2026-07-28). How to connect, the 13 tools, example prompts and limits are on the
