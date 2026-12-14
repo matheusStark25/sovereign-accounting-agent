@@ -1,0 +1,56 @@
+# Publica o conector no registro oficial do MCP (registry.modelcontextprotocol.io).
+#
+# Só roda à mão (Actions > "Publicar no registro do MCP" > Run workflow), nunca sozinho num push.
+# O login é pelo OIDC do próprio GitHub Actions: não há senha, token nem segredo guardado, e o registro
+# só aceita nomes io.github.<dono do repositório>/*, que é o caso de lojas/registros/server.json.
+# A versão do mcp-publisher é fixa e a assinatura do binário é conferida com o cosign antes de rodar,
+# como manda https://modelcontextprotocol.io/registry/github-actions.
+name: Publicar no registro do MCP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publicar-registro-mcp
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Baixar o mcp-publisher e conferir a assinatura
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$archive" "$base_url/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: Entrar no registro pelo OIDC do GitHub
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publicar lojas/registros/server.json
+        working-directory: lojas/registros
+        run: |
+          "$GITHUB_WORKSPACE/mcp-publisher" publish

@@ -1,39 +1,49 @@
 # Registros e listas de servidores MCP
 
-Conferido em 11/12/2026. Todos são gratuitos, a não ser onde está escrito o contrário. Todos pedem o login do Matheus no
-GitHub, então o envio é dele. Os textos abaixo estão prontos.
+Conferido em 14/12/2026. Todos são gratuitos. Quem faz é o Claude, com o OK do Matheus para cada envio; o Matheus só
+digita um código de login quando aparecer um. Os textos abaixo estão prontos.
 
-## 1. Registro oficial do MCP (primeiro, porque outros leem dele)
+## 1. Registro oficial do MCP (primeiro, porque a Glama e a PulseMCP leem dele)
 
-O envio não é por pull request. É pelo programa `mcp-publisher`, com login do GitHub:
+A publicação é pelo workflow [`publicar-registro-mcp.yml`](../../.github/workflows/publicar-registro-mcp.yml), disparado
+à mão. Ele não usa o login do Matheus: entra no registro pelo OIDC do próprio GitHub Actions, sem senha, token ou segredo
+guardado.
 
-```
-mcp-publisher login github
-cd lojas/registros
-mcp-publisher publish
-```
+- **Rodar:** o GitHub só mostra um workflow manual depois que ele está na branch padrão. Depois do merge no `main`, o
+  Claude abre Actions, "Publicar no registro do MCP", e clica em Run workflow, pela sessão do GitHub do Matheus no Chrome e
+  com o OK dele. Com o `gh` instalado, é `gh workflow run publicar-registro-mcp.yml`.
+- **O que ele faz:** baixa o `mcp-publisher` na versão fixa (v1.8.1), confere a assinatura do binário com o cosign, entra
+  com `login github-oidc` e publica o [`server.json`](server.json). Os passos seguem o guia oficial
+  (<https://modelcontextprotocol.io/registry/github-actions>).
+- **O `server.json`:** servidor remoto `streamable-http`, nome `io.github.matheusStark25/sovereign-accounting-agent` e
+  versão 1.1.0. Uma versão publicada não muda: cada nova publicação precisa de um número de versão novo.
+- **O nome:** com o login do GitHub, o registro só aceita nomes `io.github.<dono do repositório>/...`. Se ele recusar o nome
+  por causa de maiúsculas, troque para o usuário exatamente como o GitHub mostra e rode de novo.
+- **Plano B, sem o workflow:** `mcp-publisher login github` e, dentro de `lojas/registros`, `mcp-publisher publish`. O login
+  pede um código no navegador, que o Matheus digita.
+- O registro ainda está em prévia: as regras podem mudar. A fonte da verdade continua sendo o `server.json` do repositório.
 
-- O arquivo `server.json` já está pronto: servidor remoto `streamable-http`, nome `io.github.matheusStark25/sovereign-accounting-agent`
-  e versão 1.1.0.
-- O registro só confere se o nome pertence à conta do GitHub. Se ele recusar o nome por causa de maiúsculas, troque para o
-  usuário exatamente como o GitHub mostra e rode de novo.
-- Para instalar o `mcp-publisher`, baixe o binário para Windows na página de releases do repositório
-  `modelcontextprotocol/registry`, no GitHub.
-- A PulseMCP pausou os envios diretos e puxa os servidores do registro oficial. Publicar aqui já cobre a PulseMCP.
+## 2. PulseMCP: nada a fazer além do item 1
 
-## 2. Glama (as duas listas awesome exigem)
+A página de envio da PulseMCP (atualizada em 3/9/2026) diz que os envios e as alterações estão pausados e pede para publicar
+no registro oficial, que ela puxa sozinha quando voltar.
 
-Entre em <https://glama.ai> com o GitHub.
+## 3. Glama (as duas listas awesome exigem)
 
-- **Servidor:** use **Add Server** em <https://glama.ai/mcp/servers> e informe o repositório
-  `https://github.com/matheusStark25/sovereign-accounting-agent`. Depois, reivindique a listagem (claim).
-- **Conector remoto:** cadastre a URL `https://sovereign-agent.duckdns.org/mcp` em <https://glama.ai/mcp/connectors>.
-- A Glama não publica instruções de cadastro. Se ela pedir um arquivo `glama.json` ou um Dockerfile, me mande o pedido que
-  eu preparo.
-- **Depois:** mande os dois endereços da Glama. Eu ponho o selo no README e o link no rodapé do site do conector. A lista de
-  servidores remotos exige esse link no site, e o README não serve.
+- **Conector remoto:** a Glama diz que quem publica no registro oficial não precisa de envio separado. Ela sincroniza de
+  hora em hora os servidores do registro com endereço Streamable HTTP, mas cada um passa por revisão, e só entram os
+  conectores aprovados que respondem pela internet. Depois do item 1, o Claude confere se o conector apareceu em
+  <https://glama.ai/mcp/connectors>. Se não aparecer em alguns dias, ele cadastra a URL `https://sovereign-agent.duckdns.org/mcp`
+  lá, com a sessão do GitHub do Matheus e o OK dele.
+- **Servidor (o repositório):** servidores de código aberto podem ser enviados a partir do GitHub. O Claude usa **Add
+  Server** em <https://glama.ai/mcp/servers> com o repositório `https://github.com/matheusStark25/sovereign-accounting-agent`.
+- **Reivindicar a listagem (claim):** para o repositório, é grátis e imediato para o dono, pelo GitHub. Para o conector, a
+  Glama aceita a identidade do GitHub, um registro DNS TXT ou o arquivo `/.well-known/glama.json` no domínio. O GitHub é o
+  caminho que não mexe no servidor.
+- **Depois:** com os dois endereços da Glama, o Claude põe o selo no README e o link no rodapé do site do conector. A lista
+  de servidores remotos exige esse link no site, e o README não serve. Essa mudança sobe com um novo OK de push.
 
-## 3. awesome-mcp-servers (`punkpeye/awesome-mcp-servers`)
+## 4. awesome-mcp-servers (`punkpeye/awesome-mcp-servers`)
 
 Lista de servidores com repositório público que a pessoa pode rodar. O projeto roda na máquina (o servidor MCP por stdio) e
 também no ar. Exige o selo da Glama no README, conferido antes do merge.
@@ -45,16 +55,16 @@ também no ar. Exige o selo da Glama no README, conferido antes do merge.
 - [matheusStark25/sovereign-accounting-agent](https://github.com/matheusStark25/sovereign-accounting-agent) [![matheusStark25/sovereign-accounting-agent MCP server](https://glama.ai/mcp/servers/matheusStark25/sovereign-accounting-agent/badges/score.svg)](https://glama.ai/mcp/servers/matheusStark25/sovereign-accounting-agent) 🐍 ☁ 🏠 🍎 🪟 🐧 - Brazilian payroll and tax calculations (termination, vacation, 13th salary, INSS, IRRF 2026, FGTS) with exact decimal math and official tables, plus Brazilian law search with citations.
 ```
 
-- **Pull request:** título "Add Sovereign Accounting Agent"; na descrição, diga em uma frase o que o servidor faz e ponha
-  o link da Glama.
+- **Pull request:** título "Add Sovereign Accounting Agent"; na descrição, uma frase sobre o que o servidor faz e o link da
+  Glama.
 
-## 4. awesome-remote-mcp-servers (`punkpeye/awesome-remote-mcp-servers`)
+## 5. awesome-remote-mcp-servers (`punkpeye/awesome-remote-mcp-servers`)
 
 Lista de servidores remotos. Regras:
 
 - quem abre o pull request precisa ter dado estrela no repositório da lista;
 - o conector precisa estar na Glama como conector, com selo;
-- o site precisa ter link para a página da Glama (o item 2 resolve isso).
+- o site precisa ter link para a página da Glama (o item 3 resolve isso).
 
 O sistema da lista confere se a URL responde a `initialize`, e o conector responde.
 
@@ -66,12 +76,31 @@ O sistema da lista confere se a URL responde a `initialize`, e o conector respon
 
 Troque `ID` pelo identificador que a Glama der. A frase tem menos de 120 caracteres, como a lista pede.
 
-## 5. mcp.so
+## 6. mcp.so
 
-Em <https://mcp.so/submit>, escolha o tipo **Remote Server** e informe o repositório e o nome. A listagem entra depois de
-uma revisão. **Não pague a taxa de US$ 69:** ela só pula a revisão, e a regra do projeto é custo zero.
+Em <https://mcp.so/submit>, o Claude escolhe o tipo **Remote Server** e informa o repositório e o nome, pela sessão do
+GitHub do Matheus e com o OK dele. A listagem entra depois de uma revisão. **Não pague a taxa de US$ 69:** ela só pula a
+revisão, e a regra do projeto é custo zero.
+
+## Como o Claude faz os pull requests e o aviso de segurança
+
+Tudo com o OK do Matheus, pelo `gh`, a linha de comando oficial do GitHub. Ele não está instalado nesta máquina: a
+instalação é grátis (`winget install --id GitHub.cli`), e o `gh auth login` mostra um código que o Matheus digita no
+navegador. Os comandos abaixo agem na conta dele.
+
+- **Aviso privado de vulnerabilidade** (a página de suporte manda as falhas de segurança para esse canal):
+
+```
+gh api -X PUT repos/matheusStark25/sovereign-accounting-agent/private-vulnerability-reporting
+gh api repos/matheusStark25/sovereign-accounting-agent/private-vulnerability-reporting
+```
+
+  A segunda linha confere: a resposta precisa ser `{"enabled":true}`.
+
+- **A estrela que a lista remota exige:** `gh api -X PUT user/starred/punkpeye/awesome-remote-mcp-servers`.
+- **Cada pull request:** `gh repo fork punkpeye/<lista> --clone`, a linha acima na seção certa, um commit e
+  `gh pr create --title "Add Sovereign Accounting Agent"`, com a descrição do item 4 ou 5.
 
 ## Fora por enquanto
 
 - **Smithery:** encerrou os serviços de conexão em 31/10/2026. Se ela reabrir o cadastro, o `server.json` serve de base.
-- **PulseMCP:** sem envio direto; puxa do registro oficial (item 1).
