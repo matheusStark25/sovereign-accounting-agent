@@ -5,7 +5,7 @@ no modo de desenvolvedor do ChatGPT antes da aprovação nas lojas, então a div
 
 | Data | Canal | Gancho |
 |---|---|---|
-| sáb 12/12 | — | Servidor no ar. Eu rodo as 13 ferramentas no endereço público; o Matheus testa no Claude, envia ao diretório do Claude e grava o vídeo |
+| sáb 12/12 | — | Servidor no ar. O Claude roda as 13 ferramentas no endereço público e, com o OK do Matheus, testa no Claude, envia ao diretório do Claude e grava o vídeo |
 | seg 14/12, 8h30 | LinkedIn, post 1 | Lançamento, com o gancho da 2ª parcela do 13º, que vence em 20/12 |
 | ter 15/12 | TabNews | Como foi construído: o modelo conversa e o motor faz a conta |
 | qua 16/12, 11h (9h em Nova York) | r/mcp | O servidor remoto, as duas eras do protocolo e a privacidade |

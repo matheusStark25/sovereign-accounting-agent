@@ -11,28 +11,32 @@ python lojas/chatgpt/montar_pacote.py --video https://youtu.be/SEU_VIDEO
 O pacote leva o arquivo `mcp.json`, que é o nome usado no formato Agent Plugins. O nome `.mcp.json` é do formato do Codex,
 que este pacote não usa.
 
-## Antes de começar (só o Matheus)
+## Antes de começar
 
-1. **Verificação de identidade** na OpenAI, como pessoa física: <https://platform.openai.com/settings/organization/general>.
-   Sem ela, o painel não deixa enviar. Pode levar alguns dias: comece por aqui.
-2. **Vídeo de demonstração:** grave seguindo `roteiro-do-video.md` e suba no YouTube como "não listado". A revisão exige o
-   link.
+1. **Verificação de identidade** na OpenAI, como pessoa física (só o Matheus, com documento):
+   <https://platform.openai.com/settings/organization/general>. Sem ela, o painel não deixa enviar. Pode levar alguns dias:
+   comece por aqui.
+2. **Vídeo de demonstração:** o Claude grava, monta o MP4 e sobe, com o OK do Matheus, seguindo `roteiro-do-video.md`. A
+   revisão exige o link.
 
 ## No painel (<https://platform.openai.com/plugins>)
 
+O Claude faz estes passos pela sessão do Matheus no Chrome, com o OK dele para o envio.
+
 1. **Upload new plugin:** escolha a identidade verificada e envie o ZIP.
-2. **Metadata & Skills e MCPs:** confira os avisos automáticos. Não deve haver nenhum. Se houver, me mande o texto.
-3. **Conectar o MCP:** o painel mostra um código de verificação do domínio. Mande o código para a sessão do projeto. Ele vai
-   para o arquivo `agente_v2/web/.well-known/openai-apps-challenge` e sobe com a próxima versão. O servidor passa a
-   responder o código em `https://sovereign-agent.duckdns.org/.well-known/openai-apps-challenge`, e aí você clica em
-   verificar.
+2. **Metadata & Skills e MCPs:** confira os avisos automáticos. Não deve haver nenhum. Se houver, o Claude para e manda o
+   texto para a sessão de vagas.
+3. **Conectar o MCP:** o painel mostra um código de verificação do domínio. O Claude grava o código no arquivo
+   `agente_v2/web/.well-known/openai-apps-challenge`, que sobe com a próxima versão (precisa do OK de push). O servidor
+   passa a responder o código em `https://sovereign-agent.duckdns.org/.well-known/openai-apps-challenge`, e aí o Claude
+   clica em verificar.
 4. **Varredura das ferramentas:** o painel lista as 13 ferramentas. Todas têm `readOnlyHint: true`,
    `destructiveHint: false` e `openWorldHint: false`, com uma justificativa por ferramenta: todas só calculam ou consultam
    tabelas e leis guardadas no próprio servidor, sem gravar nada e sem chamar serviço de fora.
 5. **Review details:** os testes, o link do vídeo, as notas da versão e os países (todos, `countries: []`) já vêm no
    pacote. Não há credencial de revisor, porque o app não tem login.
-6. **Submit for review:** as declarações de política são do Matheus.
-7. Depois da aprovação, **Publish**.
+6. **Submit for review:** as declarações de política são do Matheus. O Claude mostra cada uma e só marca com o OK dele.
+7. Depois da aprovação, **Publish**, com o OK dele.
 
 ## Campos da listagem (já no pacote)
 

@@ -6,12 +6,13 @@ fica na raiz do mesmo domínio.
 
 | Arquivo | Para quê |
 |---|---|
-| [passos-do-matheus.md](passos-do-matheus.md) | A lista curta, em ordem, do que só o Matheus pode fazer (login, documento, conta) |
+| [passos-do-matheus.md](passos-do-matheus.md) | Quem faz o quê: o que só o Matheus pode dar (documento, OK, código de login) e o que o Claude faz com o OK dele, em ordem |
 | [descoberta.md](descoberta.md) | Nome, frase curta, descrição, categorias e palavras-chave em português, inglês e espanhol, e o motivo de cada escolha |
 | [claude/campos-do-portal.md](claude/campos-do-portal.md) | Cada campo do portal de conectores do Claude, pronto para colar |
 | [chatgpt/como-enviar.md](chatgpt/como-enviar.md) | O passo a passo do painel de plugins da OpenAI, os 5 testes positivos e os 3 negativos |
-| [chatgpt/roteiro-do-video.md](chatgpt/roteiro-do-video.md) | O roteiro do vídeo de demonstração que a OpenAI exige (o mesmo vídeo vira o GIF da divulgação) |
-| [registros/como-publicar.md](registros/como-publicar.md) | Registro oficial do MCP, Glama, mcp.so, listas awesome, e o que mudou na PulseMCP e na Smithery |
+| [chatgpt/roteiro-do-video.md](chatgpt/roteiro-do-video.md) | O roteiro do vídeo de demonstração que a OpenAI exige, gravado pelo Claude cena por cena |
+| [chatgpt/gif_para_mp4.py](chatgpt/gif_para_mp4.py) | Junta as cenas gravadas em GIF num MP4, com abertura, legendas e fechamento |
+| [registros/como-publicar.md](registros/como-publicar.md) | Registro oficial do MCP (pelo workflow `publicar-registro-mcp.yml`, sem login), Glama, PulseMCP, mcp.so e listas awesome |
 | [divulgacao/](divulgacao/) | Textos de divulgação e o calendário |
 
 Os arquivos que as lojas leem são gerados e conferidos por teste (`agente_v2/tests/test_kits_das_lojas.py`):
