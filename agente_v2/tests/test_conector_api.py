@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
 from agente_v2 import rotas_conector
@@ -107,15 +107,48 @@ def test_saude_falha_quando_o_calculo_falha_e_guarda_o_resultado_por_um_tempo():
 
 
 @pytest.mark.parametrize("ambiente, atualiza", [("dev", False), ("production", True)])
-def test_as_listas_de_ip_so_se_atualizam_pela_rede_fora_do_modo_dev(tmp_path, monkeypatch, ambiente, atualiza):
-    iniciadas = []
+def test_as_listas_de_ip_so_se_atualizam_com_o_app_no_ar_e_fora_do_modo_dev(tmp_path, monkeypatch, ambiente, atualiza):
+    iniciadas, paradas = [], []
     monkeypatch.setattr(rotas_conector.FaixasDasPlataformas, "iniciar", lambda self, *a, **k: iniciadas.append(self))
+    monkeypatch.setattr(rotas_conector.FaixasDasPlataformas, "parar", lambda self, *a, **k: paradas.append(self))
     monkeypatch.setenv("AGENTE_ENV", ambiente)
     app = FastAPI()
     app.state.auth = novo_auth(tmp_path)
     app.state.legislacao = None
     transporte = rotas_conector.instalar_conector(app, lambda *a, **k: None, registro=RegistroDeUso(tmp_path / "uso.db"))
-    assert bool(iniciadas) is atualiza and (not iniciadas or iniciadas[0] is transporte.faixas)
+    assert not iniciadas  # só criar o app não baixa nada nem deixa thread
+    with TestClient(app):
+        assert bool(iniciadas) is atualiza and (not iniciadas or iniciadas[0] is transporte.faixas)
+        assert not paradas
+    assert paradas == [transporte.faixas]  # e a thread para quando o app desce
+
+
+def test_o_ciclo_de_vida_que_o_app_ja_tinha_continua_rodando(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    eventos = []
+
+    @asynccontextmanager
+    async def vida(_app):
+        eventos.append("subiu")
+        yield {"marca": "do app"}
+        eventos.append("desceu")
+
+    monkeypatch.setattr(rotas_conector.FaixasDasPlataformas, "iniciar", lambda self, *a, **k: eventos.append("listas"))
+    monkeypatch.setenv("AGENTE_ENV", "production")
+    app = FastAPI(lifespan=vida)
+    app.state.auth = novo_auth(tmp_path)
+    app.state.legislacao = None
+    rotas_conector.instalar_conector(app, lambda *a, **k: None, registro=RegistroDeUso(tmp_path / "uso.db"))
+
+    @app.get("/marca")
+    def marca(request: Request):
+        return {"marca": request.state.marca}
+
+    with TestClient(app) as cliente:
+        assert cliente.get("/marca").json() == {"marca": "do app"}
+        assert eventos == ["listas", "subiu"]
+    assert eventos == ["listas", "subiu", "desceu"]
 
 
 def test_fila_cheia_recebe_503_na_hora(tmp_path):

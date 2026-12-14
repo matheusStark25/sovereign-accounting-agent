@@ -273,6 +273,11 @@ class FaixasDasPlataformas:
         if self._linha is not None:
             self._linha.join(espera)
 
+    @property
+    def ativa(self) -> bool:
+        """Se a thread que atualiza as listas está rodando."""
+        return self._linha is not None and self._linha.is_alive()
+
     def estado(self) -> List[Dict[str, Any]]:
         """Para o painel: de onde vem cada lista, de quando é e se a última atualização falhou."""
         with self._trava:

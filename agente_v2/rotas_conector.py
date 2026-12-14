@@ -12,7 +12,9 @@
 O log de acesso do uvicorn não registra as chamadas ao ``/mcp``: quem usa o conector não deixa IP em log da aplicação.
 
 As faixas de IP do Claude e do ChatGPT (``contabil_agente.conector.faixas``) começam pela cópia da imagem. Fora do modo dev,
-uma thread baixa as listas oficiais na hora e a cada 24 horas; nos testes, sem rede, fica a cópia da imagem.
+uma thread baixa as listas oficiais enquanto o servidor está no ar: a da OpenAI a cada 6 horas e a da Anthropic a cada 24.
+Ela começa quando o app sobe e para quando ele desce (o ciclo de vida do ASGI, que o uvicorn roda); só criar o app, como
+fazem os testes, não baixa nada nem deixa thread para trás.
 
 Os pedidos ao ``/mcp`` rodam num grupo de threads só deles (``linhas``), e não no grupo do resto da API: uma enxurrada no
 conector não trava o sistema web. Com ``fila`` pedidos já esperando thread, o próximo recebe 503 na hora, com Retry-After.
@@ -27,8 +29,9 @@ import logging
 import os
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, AsyncIterator, Callable, Optional
 
 from anyio import CapacityLimiter, to_thread
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -123,6 +126,24 @@ class _Saude:
             return ok
 
 
+def _atualizar_enquanto_no_ar(app: FastAPI, faixas: FaixasDasPlataformas) -> None:
+    """Liga a atualização das listas de IP ao ciclo de vida do app, por fora do que ele já tiver: fora do modo dev, a thread
+    começa quando o app sobe; em qualquer modo, para quando ele desce."""
+    anterior = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def ciclo(aplicacao: Any) -> AsyncIterator[Any]:
+        if settings.ENV != "dev":
+            faixas.iniciar()
+        try:
+            async with anterior(aplicacao) as estado:
+                yield estado
+        finally:
+            await to_thread.run_sync(faixas.parar)
+
+    app.router.lifespan_context = ciclo
+
+
 def instalar_conector(app: FastAPI, auditar: Callable[..., Optional[str]], registro: Optional[RegistroDeUso] = None,
                       linhas: int = 16, fila: int = 32, faixas: Optional[FaixasDasPlataformas] = None) -> TransporteHTTP:
     """Registra as rotas do conector. Chamar depois de ``app.state.legislacao`` e ``app.state.auth`` existirem e antes do
@@ -135,8 +156,7 @@ def instalar_conector(app: FastAPI, auditar: Callable[..., Optional[str]], regis
     chave = hmac.new(auth.settings.secret.encode(), b"conector-mcp-sessao-v1", hashlib.sha256).digest()
     if faixas is None:
         faixas = FaixasDasPlataformas.da_imagem()
-        if settings.ENV != "dev":
-            faixas.iniciar()
+        _atualizar_enquanto_no_ar(app, faixas)
     transporte = TransporteHTTP(servidor, chave, registro=registro, origens=_origens(), ao_registrar=_metricas, faixas=faixas)
     app.state.conector = transporte
     app.state.registro_de_uso = registro
