@@ -10,7 +10,10 @@
   const contagem = (n, um, varios) => `${numero(n)} ${Number(n) === 1 ? um : varios}`;
   const diaCurto = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
   const mesCurto = (iso) => `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(iso.slice(5, 7)) - 1]}/${iso.slice(0, 4)}`;
-  const NOMES_DE_CLIENTE = { claude: "Claude", chatgpt: "ChatGPT", outro: "Outros clientes", teste: "Testes" };
+  const dataCurta = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+  const NOMES_DE_CLIENTE = {
+    claude: "Claude", chatgpt: "ChatGPT", nao_verificada: "Plataforma não verificada", outro: "Conexões diretas", teste: "Testes",
+  };
   const NOMES_DE_RESULTADO = {
     erro: "erro", entrada_invalida: "entrada inválida", falha_interna: "falha interna", limite: "limite de uso",
     ocupado: "serviço ocupado", tempo_esgotado: "tempo esgotado",
@@ -113,7 +116,7 @@
     barras($("por-ferramenta"), d.por_ferramenta, {
       nome: (i) => i.ferramenta, valor: (i) => i.chamadas,
       detalhe: (i) => {
-        const partes = [`${porcento(i.fatia)} das chamadas`, `${contagem(i.usuarios_no_mes, "pessoa", "pessoas")} no mês`,
+        const partes = [`${porcento(i.fatia)} das chamadas`, `${contagem(i.pessoas_no_mes, "pessoa", "pessoas")} no mês`,
           contagem(i.voltaram_no_mes, "voltou", "voltaram")];
         if (i.erros) partes.push(`${numero(i.erros)} com erro`);
         if (i.faltam_dados) partes.push(contagem(i.faltam_dados, "pediu dado", "pediram dado"));
@@ -123,7 +126,7 @@
     });
     $("tabela-ferramentas").replaceChildren(tabela(
       ["Ferramenta", "Chamadas", "% das chamadas", "Pessoas no mês", "Voltaram", "Com erro", "Pediram dado", "Mediana (ms)", "p95 (ms)"],
-      d.por_ferramenta.map((i) => [i.ferramenta, numero(i.chamadas), porcento(i.fatia), numero(i.usuarios_no_mes),
+      d.por_ferramenta.map((i) => [i.ferramenta, numero(i.chamadas), porcento(i.fatia), numero(i.pessoas_no_mes),
         numero(i.voltaram_no_mes), numero(i.erros), numero(i.faltam_dados), ms(i.mediana_ms), ms(i.p95_ms)])));
   }
 
@@ -133,7 +136,7 @@
       tile("chamadas no período", numero(t.chamadas)),
       tile("erros no período", numero(t.erros), taxa),
       tile("conexões no período", numero(t.conexoes)),
-      tile("pessoas hoje", numero(t.usuarios_hoje), "estimativa"),
+      tile("pessoas hoje", numero(t.pessoas_hoje), "só ChatGPT, estimativa"),
     );
   }
 
@@ -198,24 +201,68 @@
       pontos.map((p) => [periodo(p), numero(p.chamadas), numero(p.erros)])));
   }
 
+  function detalheDoCliente(i) {
+    const conexoes = contagem(i.conexoes, "conexão", "conexões");
+    if (i.cliente === "chatgpt") return `${conexoes} · ${contagem(i.pessoas_no_mes, "pessoa", "pessoas")} no mês (estimativa)`;
+    if (i.cliente === "claude") return `${conexoes} · ${contagem(i.sessoes_no_mes, "conversa", "conversas")} no mês`;
+    return `${conexoes} · ${contagem(i.sessoes_no_mes, "sessão", "sessões")} no mês, sem contar pessoas`;
+  }
+
+  function mostrarDiretas(x) {
+    $("diretas").replaceChildren(
+      tile("chamadas diretas", numero(x.chamadas), "no período"),
+      tile("sessões diretas", numero(x.sessoes), "no período"),
+      tile("chamadas sem sessão", numero(x.chamadas_sem_sessao), "não dá para agrupar"),
+    );
+  }
+
+  function mostrarConferencia(c, listas) {
+    const itens = [];
+    if (!c.alegaram) {
+      itens.push(el("li", {}, "Nenhuma chamada disse vir do Claude ou do ChatGPT no período."));
+    } else {
+      itens.push(el("li", {}, `${porcento(c.fatia_fora)} das chamadas que disseram vir do Claude ou do ChatGPT ` +
+        `(${numero(c.fora_das_faixas)} de ${numero(c.alegaram)}) vieram de fora das faixas oficiais e contaram como plataforma ` +
+        "não verificada."));
+      c.por_plataforma.forEach((p) => itens.push(el("li", {}, `${NOMES_DE_CLIENTE[p.plataforma] || p.plataforma}: ` +
+        `${numero(p.fora_das_faixas)} de ${numero(p.alegaram)} fora das faixas.`)));
+    }
+    $("conferencia").replaceChildren(...itens);
+    $("listas").replaceChildren(...listas.map((l) => {
+      const nome = NOMES_DE_CLIENTE[l.plataforma] || l.plataforma;
+      if (!l.tem_lista) {
+        return el("li", {}, `${nome}: a ${l.empresa} não publica lista de IP. Quem diz vir de lá conta pela declaração, ` +
+          "sem conferência.");
+      }
+      const origem = l.origem === "imagem" ? ", cópia que veio na imagem" : "";
+      const item = el("li", {}, `${nome}: ${contagem(l.faixas, "faixa", "faixas")} da ${l.empresa}, conferidas em ` +
+        `${dataCurta(l.conferida_em)}${origem} · `, el("a", { href: l.pagina, rel: "noopener noreferrer", target: "_blank" }, "fonte"));
+      if (l.ultima_falha) {
+        item.append(el("div", { class: "nota" }, `A última atualização falhou em ${dataCurta(l.ultima_falha.quando)} ` +
+          `(${l.ultima_falha.motivo}). Vale a lista anterior.`));
+      }
+      return item;
+    }));
+  }
+
   function mostrar(d) {
     mostrarVolta(d.retencao);
     mostrarFerramentas(d);
     mostrarTiles(d.totais);
     graficoNoTempo(d.por_dia);
     barras($("por-cliente"), d.por_cliente, {
-      nome: (i) => NOMES_DE_CLIENTE[i.cliente] || i.cliente, valor: (i) => i.chamadas,
-      detalhe: (i) => `${contagem(i.conexoes, "conexão", "conexões")} · ${contagem(i.usuarios_no_mes, "pessoa", "pessoas")} ` +
-        "no mês (estimativa)",
+      nome: (i) => NOMES_DE_CLIENTE[i.cliente] || i.cliente, valor: (i) => i.chamadas, detalhe: detalheDoCliente,
     });
+    mostrarDiretas(d.diretas);
+    mostrarConferencia(d.conferencia, d.listas_de_ip || []);
     $("erros").replaceChildren(d.erros_recentes.length
       ? tabela(["Dia", "Ferramenta", "Cliente", "Tipo", "Quantas"], d.erros_recentes.map((e) => [diaCurto(e.dia),
         e.ferramenta || "—", NOMES_DE_CLIENTE[e.cliente] || e.cliente, NOMES_DE_RESULTADO[e.resultado] || e.resultado,
         numero(e.quantas)]))
       : el("p", { class: "vazio" }, "Nenhum erro nos últimos 7 dias."));
-    $("bases").replaceChildren(...d.por_base.map((b) => el("li", {},
-      `${contagem(b.usuarios_no_mes, "pessoa", "pessoas")} no mês, ${contagem(b.voltaram_no_mes, "voltou", "voltaram")}, ` +
-      `contadas por ${b.explicacao}`)));
+    $("bases").replaceChildren(...d.estimativas.map((b) => el("li", {},
+      `${contagem(b.quantidade, b.o_que[0], b.o_que[1])} no mês` +
+      (b.voltaram === null ? "" : `, ${contagem(b.voltaram, "voltou", "voltaram")}`) + `: ${b.explicacao}.`)));
     $("observacoes").replaceChildren(...d.observacoes.map((o) => el("li", {}, o)));
     $("atualizado").textContent = `Atualizado às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
     $("aviso").hidden = true;

@@ -1,5 +1,6 @@
 """Streamable HTTP do conector: as regras das duas eras do MCP (2026-07-28 e 2025-06-18), as respostas de erro com o
-status certo, a sessão assinada, o limite de taxa por cliente e o registro de uso de cada chamada."""
+status certo, a sessão assinada, a plataforma conferida pelo IP de origem, o limite de taxa por cliente e o registro de uso
+de cada chamada."""
 
 import base64
 import json
@@ -8,6 +9,7 @@ from datetime import date
 import pytest
 
 from contabil_agente.chat.mcp_servidor import ServidorMCP
+from contabil_agente.conector.faixas import FaixasDasPlataformas
 from contabil_agente.conector.ferramentas import INSTRUCOES, SERVIDOR, CatalogoDoConector
 from contabil_agente.conector.limites import LimiteDeTaxa
 from contabil_agente.conector.transporte import (
@@ -18,6 +20,10 @@ HOJE = date(2026, 12, 11)
 CHAVE = b"k" * 32
 JSON = {"content-type": "application/json", "accept": "application/json, text/event-stream"}
 MODERNA = "2026-07-28"
+IP_DO_CLAUDE = "160.79.104.10"  # dentro da faixa de saída que a Anthropic publica
+IP_DO_CHATGPT = "104.208.184.200"  # dentro de uma faixa da lista da OpenAI
+IP_DE_FORA = "198.51.100.10"
+FAIXAS = FaixasDasPlataformas.de_listas({"claude": ["160.79.104.0/21"], "chatgpt": ["104.208.184.192/28"]})
 
 
 class RegistroFalso:
@@ -36,10 +42,10 @@ def registro():
 @pytest.fixture
 def transporte(registro):
     servidor = ServidorMCP(catalogo=CatalogoDoConector(hoje=lambda: HOJE), servidor=SERVIDOR, instrucoes=INSTRUCOES)
-    return TransporteHTTP(servidor, CHAVE, registro=registro)
+    return TransporteHTTP(servidor, CHAVE, registro=registro, faixas=FAIXAS)
 
 
-def post(transporte, corpo, ip="198.51.100.10", **cabecalhos):
+def post(transporte, corpo, ip=IP_DE_FORA, **cabecalhos):
     cab = {**JSON, **{k.lower().replace("_", "-"): v for k, v in cabecalhos.items()}}
     bruto = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode()
     return transporte.atender(Pedido("POST", cab, bruto, ip))
@@ -65,24 +71,25 @@ def cab_moderno(metodo, nome=None):
     return cab
 
 
-def iniciar(transporte, cliente="claude-ai", versao="2025-06-18"):
-    r = post(transporte, legado(1, "initialize", {"protocolVersion": versao, "capabilities": {}, "clientInfo": {"name": cliente, "version": "1"}}))
+def iniciar(transporte, cliente="claude-ai", versao="2025-06-18", ip=IP_DE_FORA):
+    r = post(transporte, legado(1, "initialize", {"protocolVersion": versao, "capabilities": {}, "clientInfo": {"name": cliente, "version": "1"}}),
+             ip=ip)
     assert r.status == 200, r.corpo
     return r
 
 
 # ---------------------------------------------------------------------------------------------------- era legada
 def test_era_legada_initialize_notificacao_lista_e_chamada(transporte, registro):
-    r = iniciar(transporte)
+    r = iniciar(transporte, ip=IP_DO_CLAUDE)
     assert r.corpo["result"]["protocolVersion"] == "2025-06-18"
     assert r.corpo["result"]["serverInfo"]["name"] == "sovereign-accounting-agent"
     sessao = r.cabecalhos["Mcp-Session-Id"]
     assert sessao.startswith("s1.") and all(33 <= ord(c) <= 126 for c in sessao)
     cab = {"mcp_protocol_version": "2025-06-18", "mcp_session_id": sessao}
-    assert post(transporte, {"jsonrpc": "2.0", "method": "notifications/initialized"}, **cab).status == 202
-    lista = post(transporte, legado(2, "tools/list"), **cab).corpo["result"]["tools"]
+    assert post(transporte, {"jsonrpc": "2.0", "method": "notifications/initialized"}, ip=IP_DO_CLAUDE, **cab).status == 202
+    lista = post(transporte, legado(2, "tools/list"), ip=IP_DO_CLAUDE, **cab).corpo["result"]["tools"]
     assert len(lista) == 12 and all(f["annotations"]["readOnlyHint"] for f in lista)
-    chamada = post(transporte, legado(3, "tools/call", {"name": "calcular_inss", "arguments": {"salario": 5000}}), **cab)
+    chamada = post(transporte, legado(3, "tools/call", {"name": "calcular_inss", "arguments": {"salario": 5000}}), ip=IP_DO_CLAUDE, **cab)
     assert chamada.status == 200
     resultado = chamada.corpo["result"]
     assert resultado["isError"] is False and resultado["structuredContent"]["resultado"]["inss"] == 501.51
@@ -120,7 +127,7 @@ def test_sessao_adulterada_e_ignorada_sem_derrubar_o_pedido(transporte, registro
     r = post(transporte, legado(2, "tools/call", {"name": "calcular_fgts", "arguments": {"salario": 1000}}),
              mcp_protocol_version="2025-06-18", mcp_session_id=forjada)
     assert r.status == 200 and r.corpo["result"]["isError"] is False
-    assert registro.eventos[-1].cliente == "outro" and registro.eventos[-1].base == "rede"
+    assert registro.eventos[-1].cliente == "outro" and registro.eventos[-1].base is None and registro.eventos[-1].sinal is None
 
 
 def test_sessoes_assinadas():
@@ -135,13 +142,13 @@ def test_sessoes_assinadas():
 
 # ---------------------------------------------------------------------------------------------------- era moderna
 def test_era_moderna_descobre_lista_e_chama_sem_estado(transporte, registro):
-    d = post(transporte, moderno(1, "server/discover"), **cab_moderno("server/discover"))
+    d = post(transporte, moderno(1, "server/discover"), ip=IP_DO_CLAUDE, **cab_moderno("server/discover"))
     assert d.status == 200 and d.corpo["result"]["supportedVersions"] == [MODERNA]
     assert d.corpo["result"]["instructions"] == INSTRUCOES and "Mcp-Session-Id" not in d.cabecalhos
     lista = post(transporte, moderno(2, "tools/list"), **cab_moderno("tools/list")).corpo["result"]
     assert lista["resultType"] == "complete" and lista["ttlMs"] > 0
     r = post(transporte, moderno(3, "tools/call", {"name": "calcular_fgts", "arguments": {"salario": 2000}}, cliente="openai-mcp",
-                                 **{"openai/subject": "anon-1"}), **cab_moderno("tools/call", "calcular_fgts"))
+                                 **{"openai/subject": "anon-1"}), ip=IP_DO_CHATGPT, **cab_moderno("tools/call", "calcular_fgts"))
     assert r.status == 200 and r.corpo["result"]["resultType"] == "complete"
     assert r.corpo["result"]["structuredContent"]["resultado"]["fgts"] == 160.0
     uso = registro.eventos[-1]
@@ -233,15 +240,15 @@ def test_ferramenta_desconhecida_e_argumento_invalido(transporte, registro):
 # ---------------------------------------------------------------------------------------------------- limites
 def limites_pequenos(**troca):
     base = dict(por_usuario=LimiteDeTaxa(2, 60), legislacao_por_usuario=LimiteDeTaxa(1, 60), por_ip_direto=LimiteDeTaxa(2, 60),
-                por_ip_plataforma=LimiteDeTaxa(5, 60), pedidos_por_ip=LimiteDeTaxa(100, 60), global_de_chamadas=LimiteDeTaxa(100, 60),
-                global_de_legislacao=LimiteDeTaxa(100, 60))
+                por_ip_plataforma=LimiteDeTaxa(5, 60), por_ip_nao_verificada=LimiteDeTaxa(4, 60), pedidos_por_ip=LimiteDeTaxa(100, 60),
+                global_de_chamadas=LimiteDeTaxa(100, 60), global_de_legislacao=LimiteDeTaxa(100, 60))
     base.update(troca)
     return Limites(**base)
 
 
 def transporte_com(limites, registro=None):
     servidor = ServidorMCP(catalogo=CatalogoDoConector(hoje=lambda: HOJE), servidor=SERVIDOR, instrucoes=INSTRUCOES)
-    return TransporteHTTP(servidor, CHAVE, registro=registro, limites=limites)
+    return TransporteHTTP(servidor, CHAVE, registro=registro, limites=limites, faixas=FAIXAS)
 
 
 def chamar_fgts(t, ip="198.51.100.20", **cab):
@@ -275,7 +282,7 @@ def test_plataforma_sem_id_usa_o_limite_maior_do_ip_compartilhado():
     t = transporte_com(limites_pequenos())
     meta = {"openai/userAgent": "ChatGPT"}
     resultados = [post(t, moderno(i, "tools/call", {"name": "calcular_fgts", "arguments": {"salario": 1000}}, cliente="openai-mcp", **meta),
-                       **cab_moderno("tools/call", "calcular_fgts")).corpo["result"]["isError"] for i in range(6)]
+                       ip=IP_DO_CHATGPT, **cab_moderno("tools/call", "calcular_fgts")).corpo["result"]["isError"] for i in range(6)]
     assert resultados == [False] * 5 + [True]  # 5 do IP da plataforma, e não 2 do cliente direto
 
 
@@ -303,7 +310,8 @@ def test_limite_de_taxa_tem_teto_de_chaves_e_libera_depois_da_janela():
 # ---------------------------------------------------------------------------------------------------- cliente
 @pytest.mark.parametrize("nome, meta, agente, esperado", [
     ("anthropic", {}, "", "claude"),
-    ("claude-code", {}, "", "claude"),
+    ("claude-code", {}, "", "outro"),  # roda no computador da pessoa e chama direto
+    ("", {}, "claude-code/2.1.0 (cli)", "outro"),
     ("openai-mcp", {}, "", "chatgpt"),
     ("x", {"openai/locale": "pt-BR"}, "", "chatgpt"),
     ("", {}, "Claude-User/1.0", "claude"),
@@ -312,6 +320,65 @@ def test_limite_de_taxa_tem_teto_de_chaves_e_libera_depois_da_janela():
 ])
 def test_classificacao_do_cliente(nome, meta, agente, esperado):
     assert classificar_cliente(nome, meta, agente) == esperado
+
+
+# ---------------------------------------------------------------------------------------------------- conferência pelo IP
+def chamada_do_chatgpt(t, ident, ip, sujeito=None):
+    meta = {"openai/subject": sujeito} if sujeito else {}
+    return post(t, moderno(ident, "tools/call", {"name": "calcular_fgts", "arguments": {"salario": 1000}}, cliente="openai-mcp", **meta),
+                ip=ip, **cab_moderno("tools/call", "calcular_fgts"))
+
+
+def test_quem_diz_ser_o_chatgpt_de_fora_das_faixas_tem_300_por_minuto_e_nao_vira_pessoa(registro):
+    t = transporte_com(Limites(), registro)  # os limites de verdade
+    erros = [chamada_do_chatgpt(t, i, IP_DE_FORA, sujeito=f"inventado-{i}").corpo["result"]["isError"] for i in range(301)]
+    assert erros == [False] * 300 + [True]  # o código trocado a cada chamada não escapa do limite do IP
+    barrada = chamada_do_chatgpt(t, 999, IP_DE_FORA, sujeito="mais-um").corpo["result"]["content"][0]["text"]
+    assert "no máximo 300 chamadas por minuto para esta rede" in barrada
+    assert {(e.cliente, e.alegado, e.cliente_nome, e.sinal, e.base) for e in registro.eventos} == {
+        ("nao_verificada", "chatgpt", "openai-mcp", None, None)}
+
+
+def test_cada_tipo_de_cliente_tem_o_seu_limite_por_ip(registro):
+    padrao = Limites()
+    assert (padrao.por_ip_direto.maximo, padrao.por_ip_nao_verificada.maximo, padrao.por_ip_plataforma.maximo) == (30, 300, 1200)
+    t = transporte_com(limites_pequenos(), registro)  # direto 2, não verificada 4, plataforma 5
+    direto = [chamar_fgts(t, ip="198.51.100.40").corpo["result"]["isError"] for _ in range(3)]
+    nao_verificada = [chamada_do_chatgpt(t, i, "198.51.100.41").corpo["result"]["isError"] for i in range(5)]
+    plataforma = [chamada_do_chatgpt(t, i, IP_DO_CHATGPT).corpo["result"]["isError"] for i in range(6)]
+    assert direto == [False] * 2 + [True] and nao_verificada == [False] * 4 + [True] and plataforma == [False] * 5 + [True]
+
+
+def test_de_dentro_das_faixas_vale_o_limite_da_plataforma_e_o_codigo_da_pessoa(registro):
+    t = transporte_com(Limites(), registro)
+    erros = [chamada_do_chatgpt(t, i, IP_DO_CHATGPT, sujeito=f"pessoa-{i}").corpo["result"]["isError"] for i in range(31)]
+    assert erros == [False] * 31  # 1.200 por minuto no IP compartilhado da plataforma, e não 30
+    assert {(e.cliente, e.alegado, e.base) for e in registro.eventos} == {("chatgpt", None, "usuario")}
+    assert len({e.sinal for e in registro.eventos}) == 31
+
+
+def test_quem_diz_ser_o_claude_de_fora_continua_nao_verificado_com_a_sessao(transporte, registro):
+    sessao = iniciar(transporte, cliente="claude-ai").cabecalhos["Mcp-Session-Id"]
+    post(transporte, legado(2, "tools/call", {"name": "calcular_fgts", "arguments": {"salario": 1000}}),
+         mcp_protocol_version="2025-06-18", mcp_session_id=sessao)
+    conexao, chamada = registro.eventos
+    assert (conexao.cliente, conexao.alegado, conexao.base) == ("nao_verificada", "claude", "sessao")
+    assert (chamada.cliente, chamada.alegado, chamada.base) == ("nao_verificada", "claude", "sessao")  # a sessão é conferida de novo pelo IP
+
+
+def test_o_ip_de_uma_plataforma_nao_vale_para_a_outra(transporte, registro):
+    chamada_do_chatgpt(transporte, 1, IP_DO_CLAUDE, sujeito="anon-9")
+    uso = registro.eventos[-1]
+    assert (uso.cliente, uso.alegado, uso.sinal, uso.base) == ("nao_verificada", "chatgpt", None, None)
+
+
+def test_plataforma_sem_lista_publicada_segue_pela_declaracao(registro):
+    servidor = ServidorMCP(catalogo=CatalogoDoConector(hoje=lambda: HOJE), servidor=SERVIDOR, instrucoes=INSTRUCOES)
+    t = TransporteHTTP(servidor, CHAVE, registro=registro, faixas=FaixasDasPlataformas.de_listas({"claude": ["160.79.104.0/21"]}))
+    chamada_do_chatgpt(t, 1, IP_DE_FORA, sujeito="anon-1")
+    assert (registro.eventos[-1].cliente, registro.eventos[-1].alegado, registro.eventos[-1].base) == ("chatgpt", None, "usuario")
+    iniciar(t, cliente="claude-ai")
+    assert (registro.eventos[-1].cliente, registro.eventos[-1].alegado) == ("nao_verificada", "claude")
 
 
 def test_nome_do_cliente_limpo_e_curto():

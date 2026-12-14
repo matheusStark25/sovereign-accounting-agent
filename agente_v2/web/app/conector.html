@@ -41,8 +41,8 @@
           <div><h3>Dias de uso por pessoa neste mês</h3><div id="frequencia"></div></div>
           <div><h3>Mês a mês</h3><div id="meses"></div></div>
         </div>
-        <p class="nota-volta">No Claude a volta aparece menor do que é: sem id de usuário, cada conversa nova pode contar
-          como pessoa nova. Os detalhes estão em “Como as pessoas são estimadas”.</p>
+        <p class="nota-volta">Pessoas e volta vêm só do ChatGPT, pelo código anônimo que a OpenAI manda por usuário e com o
+          IP de origem conferido na lista dela. O Claude não manda código de pessoa: as conversas dele estão em “Como contamos”.</p>
       </section>
       <section class="cartao destaque" aria-labelledby="t-ferramentas">
         <h2 id="t-ferramentas">Uso por ferramenta</h2>
@@ -59,11 +59,25 @@
       <div class="duas">
         <section class="cartao"><h2>Por cliente</h2><div id="por-cliente"></div></section>
         <section class="cartao">
-          <h2>Como as pessoas são estimadas</h2>
+          <h2>Como contamos</h2>
           <ul id="bases" class="lista"></ul>
           <ul id="observacoes" class="lista observacoes"></ul>
         </section>
       </div>
+      <section class="cartao" aria-labelledby="t-diretas">
+        <h2 id="t-diretas">Conexões diretas e conferência pelo IP</h2>
+        <p class="explica">Conexão direta é quem chama o /mcp sem dizer que é o ChatGPT ou o Claude: um script, um teste, o
+          Claude Code. Conta chamadas e sessões, nunca pessoas.</p>
+        <div class="tiles" id="diretas"></div>
+        <h3>Conferência pelo IP</h3>
+        <p class="explica">Quem diz ser o Claude ou o ChatGPT e chama de fora das faixas de IP que a empresa publica aparece
+          como “Plataforma não verificada”: pode ser uso real por um IP que ainda não entrou na lista ou alguém se passando
+          pela plataforma. Tem limite de 300 chamadas por minuto por IP e nunca conta como pessoa.</p>
+        <ul id="conferencia" class="lista"></ul>
+        <p class="explica">Se a fatia de fora das faixas subir de repente, a lista de uma das empresas pode ter mudado: confira
+          a data de cada lista abaixo.</p>
+        <ul id="listas" class="lista"></ul>
+      </section>
       <section class="cartao"><h2>Erros recentes</h2><div id="erros" class="tabela"></div></section>
     </div>
   </main>

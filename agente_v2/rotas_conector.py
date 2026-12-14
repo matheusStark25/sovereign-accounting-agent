@@ -11,6 +11,9 @@
 
 O log de acesso do uvicorn não registra as chamadas ao ``/mcp``: quem usa o conector não deixa IP em log da aplicação.
 
+As faixas de IP do Claude e do ChatGPT (``contabil_agente.conector.faixas``) começam pela cópia da imagem. Fora do modo dev,
+uma thread baixa as listas oficiais na hora e a cada 24 horas; nos testes, sem rede, fica a cópia da imagem.
+
 Os pedidos ao ``/mcp`` rodam num grupo de threads só deles (``linhas``), e não no grupo do resto da API: uma enxurrada no
 conector não trava o sistema web. Com ``fila`` pedidos já esperando thread, o próximo recebe 503 na hora, com Retry-After.
 """
@@ -33,6 +36,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from prometheus_client import Counter, Histogram
 
 from contabil_agente.chat.mcp_servidor import VERSOES_DO_PROTOCOLO, VERSOES_MODERNAS, ServidorMCP
+from contabil_agente.conector.faixas import FaixasDasPlataformas
 from contabil_agente.conector.ferramentas import INSTRUCOES, SERVIDOR, CatalogoDoConector
 from contabil_agente.conector.transporte import ORIGENS_PADRAO, TAMANHO_MAXIMO, Pedido, TransporteHTTP
 from contabil_agente.conector.uso import Evento, RegistroDeUso
@@ -120,7 +124,7 @@ class _Saude:
 
 
 def instalar_conector(app: FastAPI, auditar: Callable[..., Optional[str]], registro: Optional[RegistroDeUso] = None,
-                      linhas: int = 16, fila: int = 32) -> TransporteHTTP:
+                      linhas: int = 16, fila: int = 32, faixas: Optional[FaixasDasPlataformas] = None) -> TransporteHTTP:
     """Registra as rotas do conector. Chamar depois de ``app.state.legislacao`` e ``app.state.auth`` existirem e antes do
     ``StaticFiles`` na raiz."""
     auth: AuthService = app.state.auth
@@ -129,7 +133,11 @@ def instalar_conector(app: FastAPI, auditar: Callable[..., Optional[str]], regis
     registro = registro or RegistroDeUso(settings.DATA_DIR / "conector.db")
     # a chave das sessões sai do segredo do JWT (como a chave do hash da LGPD): estável entre reinícios, sem segredo novo
     chave = hmac.new(auth.settings.secret.encode(), b"conector-mcp-sessao-v1", hashlib.sha256).digest()
-    transporte = TransporteHTTP(servidor, chave, registro=registro, origens=_origens(), ao_registrar=_metricas)
+    if faixas is None:
+        faixas = FaixasDasPlataformas.da_imagem()
+        if settings.ENV != "dev":
+            faixas.iniciar()
+    transporte = TransporteHTTP(servidor, chave, registro=registro, origens=_origens(), ao_registrar=_metricas, faixas=faixas)
     app.state.conector = transporte
     app.state.registro_de_uso = registro
     limitador = CapacityLimiter(linhas)
@@ -185,7 +193,7 @@ def instalar_conector(app: FastAPI, auditar: Callable[..., Optional[str]], regis
     def uso_do_conector(request: Request, dias: int = Query(30, ge=1, le=400), testes: bool = False,
                         usuario: Principal = Depends(administrador_com_duas_etapas)) -> Any:
         auditar(request, "read", usuario, "Painel de uso do conector", dias=dias)
-        return registro.resumo(dias, incluir_testes=testes)
+        return {**registro.resumo(dias, incluir_testes=testes), "listas_de_ip": faixas.estado()}
 
     @app.get("/api/v1/conector/uso.csv")
     def uso_do_conector_csv(request: Request, dias: int = Query(90, ge=1, le=400),

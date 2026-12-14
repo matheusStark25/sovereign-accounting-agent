@@ -58,8 +58,11 @@ def test_mcp_de_ponta_a_ponta_registra_o_uso_e_o_contador(client):
                     json=rpc(2, "tools/call", {"name": "calcular_inss", "arguments": {"salario": 5000}}))
     assert r.status_code == 200 and r.json()["result"]["structuredContent"]["resultado"]["inss"] == 501.51
     assert client.get("/api/v1/conector/contador").json()["chamadas_atendidas"] == 1  # público, sem login
-    totais = client.app.state.registro_de_uso.resumo(30)["totais"]
-    assert (totais["chamadas"], totais["conexoes"], totais["erros"]) == (1, 1, 0)
+    resumo = client.app.state.registro_de_uso.resumo(30)
+    assert (resumo["totais"]["chamadas"], resumo["totais"]["conexoes"], resumo["totais"]["erros"]) == (1, 1, 0)
+    # o cliente de teste não chama de uma faixa da Anthropic: quem diz ser o Claude daqui não é confirmado
+    assert {c["cliente"] for c in resumo["por_cliente"]} == {"nao_verificada"} and resumo["conferencia"]["fora_das_faixas"] == 1
+    assert resumo["totais"]["pessoas_no_mes"] == 0
 
 
 def test_get_origin_estranho_e_corpo_grande(client):
@@ -103,6 +106,18 @@ def test_saude_falha_quando_o_calculo_falha_e_guarda_o_resultado_por_um_tempo():
     assert Quebrado.chamadas == 2  # uma do primeiro objeto, uma do segundo: a segunda consulta veio guardada
 
 
+@pytest.mark.parametrize("ambiente, atualiza", [("dev", False), ("production", True)])
+def test_as_listas_de_ip_so_se_atualizam_pela_rede_fora_do_modo_dev(tmp_path, monkeypatch, ambiente, atualiza):
+    iniciadas = []
+    monkeypatch.setattr(rotas_conector.FaixasDasPlataformas, "iniciar", lambda self, *a, **k: iniciadas.append(self))
+    monkeypatch.setenv("AGENTE_ENV", ambiente)
+    app = FastAPI()
+    app.state.auth = novo_auth(tmp_path)
+    app.state.legislacao = None
+    transporte = rotas_conector.instalar_conector(app, lambda *a, **k: None, registro=RegistroDeUso(tmp_path / "uso.db"))
+    assert bool(iniciadas) is atualiza and (not iniciadas or iniciadas[0] is transporte.faixas)
+
+
 def test_fila_cheia_recebe_503_na_hora(tmp_path):
     app = FastAPI()
     app.state.auth = novo_auth(tmp_path)
@@ -135,8 +150,12 @@ def test_painel_so_para_administrador_com_duas_etapas_e_fica_na_trilha(client):
     ativar_duas_etapas(client, h)
     painel = client.get("/api/v1/conector/uso?dias=7", headers=h)
     assert painel.status_code == 200
-    assert {"totais", "por_dia", "por_ferramenta", "por_cliente", "observacoes"} <= set(painel.json())
+    assert {"totais", "por_dia", "por_ferramenta", "por_cliente", "estimativas", "diretas", "conferencia", "observacoes",
+            "listas_de_ip"} <= set(painel.json())
     assert len(painel.json()["por_dia"]) == 7
+    listas = {lista["plataforma"]: lista for lista in painel.json()["listas_de_ip"]}
+    assert set(listas) == {"claude", "chatgpt"} and all(lista["tem_lista"] and lista["origem"] == "imagem" for lista in listas.values())
+    assert listas["chatgpt"]["fonte"] == "https://openai.com/chatgpt-connectors.json"
     csv = client.get("/api/v1/conector/uso.csv", headers=h)
     assert csv.status_code == 200 and csv.headers["content-type"].startswith("text/csv")
     assert "attachment" in csv.headers["content-disposition"] and csv.text.splitlines()[0].startswith("dia;")

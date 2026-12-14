@@ -4,6 +4,8 @@
 - ``transporte``: as regras do Streamable HTTP (as duas eras do protocolo), sem depender do FastAPI;
 - ``uso``: a contagem anônima de cada chamada, para o painel privado e o contador público;
 - ``limites``: o limite de taxa por cliente, com memória limitada;
+- ``faixas``: as faixas de IP que a Anthropic e a OpenAI publicam, para confirmar que a chamada veio mesmo do Claude
+  ou do ChatGPT;
 - ``paginas``: o gerador das páginas públicas do conector em ``agente_v2/web/`` (produto, documentação, privacidade,
   termos e suporte, em português e em inglês).
 
