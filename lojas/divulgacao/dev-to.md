@@ -57,11 +57,23 @@ uses it to roll back a bad release automatically.
 
 ## Counting users without tracking them
 
-I want to know whether people come back, because that is the signal that the tool is useful. I don't want to store IP
-addresses. Each call produces two pseudonymous visitor codes: an HMAC-SHA256 of a connection identifier, with a salt that
-rotates daily and another that rotates monthly. The old salt is deleted at rollover. That is enough to count distinct
-and returning users within a month, but not enough to link a code back to a person, even for me. IPs live only in the
-rate limiter's memory and are forgotten after a minute of inactivity.
+I want to know whether people come back, because that is the signal that the tool is useful. I don't want IP addresses
+anywhere in that count. A visitor code comes from one of two identifiers only: the anonymized user id that OpenAI already
+sends with ChatGPT calls, or a random number the connector creates for each session. Never from the IP. The code is an
+HMAC-SHA256 of that identifier, with a salt that rotates daily and another that rotates monthly, and the old salt is
+deleted at rollover. A call with neither identifier is counted with no visitor code at all. That is enough to count
+distinct and returning ChatGPT users within a month (Claude sessions are counted as conversations, next to them), but not
+enough to link a code back to a person, even for me. IPs live only in the rate limiter's memory, and a timer deletes each
+one a minute after its last request.
+
+## Trust the platform, but check the source IP
+
+Any client can send an `openai/subject` or say it is `claude-ai`. OpenAI and Anthropic both publish the IP ranges their
+connector traffic comes from, so the server refreshes those lists (OpenAI's every 6 hours, Anthropic's every 24), checks
+each list before using it, and keeps the last good copy when a download fails. A client that claims to be a platform but
+calls from outside its ranges gets a middle rate limit, is never counted as a person, and shows up in the dashboard as an
+"unverified platform", so I can see how much real traffic the published lists miss. An IP range proves the
+infrastructure, not the person: it keeps the numbers honest, it does not authenticate anyone.
 
 ## Measurement beats test counts
 

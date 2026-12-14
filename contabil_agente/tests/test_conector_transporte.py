@@ -307,6 +307,22 @@ def test_limite_de_taxa_tem_teto_de_chaves_e_libera_depois_da_janela():
         LimiteDeTaxa(0, 1)
 
 
+def test_a_chave_sai_da_memoria_depois_da_janela_mesmo_sem_pedido_novo():
+    import threading
+    import time
+
+    limite = LimiteDeTaxa(5, 0.2)
+    assert limite.permitir("203.0.113.7") == (True, 0) and len(limite) == 1
+    limite.permitir("203.0.113.8")
+    prazo = time.monotonic() + 5
+    while len(limite) and time.monotonic() < prazo:  # nenhum pedido novo: quem apaga é o temporizador
+        time.sleep(0.02)
+    assert len(limite) == 0
+    time.sleep(0.3)  # sem chave guardada, o temporizador não se arma de novo
+    assert limite._faxina is None and not any(isinstance(t, threading.Timer) and t.is_alive() and t.function == limite._faxinar
+                                              for t in threading.enumerate())
+
+
 # ---------------------------------------------------------------------------------------------------- cliente
 @pytest.mark.parametrize("nome, meta, agente, esperado", [
     ("anthropic", {}, "", "claude"),

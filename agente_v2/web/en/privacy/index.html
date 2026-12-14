@@ -34,7 +34,7 @@
   <main>
     <section class="texto">
       <h1>Privacy policy</h1>
-      <p class="data">Last updated: December 11, 2026. It covers the connector (<code>https://sovereign-agent.duckdns.org/mcp</code>) and the pages of
+      <p class="data">Last updated: December 14, 2026. It covers the connector (<code>https://sovereign-agent.duckdns.org/mcp</code>) and the pages of
         this site.</p>
 
       <h2>Who is responsible</h2>
@@ -56,19 +56,30 @@
         <li>date and time (Brasília time);</li>
         <li>the tool used and the result (success, missing information or the type of error);</li>
         <li>the response time, in milliseconds;</li>
-        <li>the client type (Claude, ChatGPT or other), the name the client program declares (for example,
-          <code>claude-ai</code>) and the protocol version;</li>
-        <li>two pseudonymous visitor codes, one per day and one per month, to estimate how many different people use the
+        <li>the client type (Claude, ChatGPT, unverified platform or other), the name the client program declares (for
+          example, <code>claude-ai</code>) and the protocol version; when the program says it is ChatGPT or Claude and the
+          source address does not confirm it, also the platform it claimed to be;</li>
+        <li>up to two visitor codes, one per day and one per month, to estimate how many different people use the
           connector and how many come back.</li>
       </ul>
-      <p>Each visitor code is a cryptographic digest (HMAC-SHA256) of a connection identifier, made with a random secret
-        that is replaced every day (daily code) and every month (monthly code). The identifier is, in this order: the
-        anonymous user code that ChatGPT sends; the random number of the connector session; or, when neither exists, the
-        IP address together with the identification of the program that made the request. The identifier itself is not
-        stored. On the first use after the day (or month) turns, the old secret is deleted; from then on, not even we can
-        link a code to an IP address or an account.</p>
-      <p>Also in memory, and never on disk, the rate limiter keeps the IP addresses and codes of callers from the last
-        minute, to stop abuse. Anything idle for more than a minute is forgotten.</p>
+      <p>Visitor codes never come from the IP address. Each one is a cryptographic digest (HMAC-SHA256), made with a random
+        secret that is replaced every day (daily code) and every month (monthly code), of one of these identifiers: the
+        anonymous user code that OpenAI already sends in ChatGPT calls, used only when the source address confirms that the
+        call left OpenAI's servers; or the random number the connector itself creates for each session. When neither
+        exists, the call is counted without a visitor code. The identifier itself is not stored, and on the first use after
+        the day (or month) turns, the old secret is deleted. We have no means of our own to link a code to a person: for
+        us, visitor codes are anonymized data (LGPD, art. 12).</p>
+
+      <h2>The IP address</h2>
+      <p>The IP address of each request is used in memory only, and never written to disk, for two things that are part of
+        the service: applying the usage limits described in the <a href="/en/terms/">terms of use</a>, and checking whether a
+        request that claims to come from ChatGPT or Claude really left those companies' servers, using the address lists
+        that OpenAI and Anthropic publish. The rate limiter keeps an IP address for up to one minute after the last request
+        from it; then it is deleted.</p>
+      <p>People who use the connector through ChatGPT or Claude do not talk to the server directly: the request leaves
+        OpenAI's or Anthropic's servers, and the IP address that arrives is the address of those servers, not the person's.
+        On the connector, a person's own IP address only arrives when they connect a program to it directly, such as
+        Claude Code.</p>
 
       <h2>Server technical logs</h2>
       <p>The server keeps no access log: neither the web server that receives connections nor the application records the
@@ -87,9 +98,11 @@
       <h2>Purposes and legal basis</h2>
       <ul>
         <li>to perform the requested calculation (performance of the service the person requests, LGPD art. 7, V);</li>
-        <li>to prevent abuse and keep the service running (legitimate interest, LGPD art. 7, IX);</li>
-        <li>to measure usage in aggregate, such as number of calls, most used tools, errors and distinct people per day and
-          per month (legitimate interest).</li>
+        <li>to protect the service against abuse and keep it running: the usage limits are part of the service, as the
+          <a href="/en/terms/">terms of use</a> say, and applying them requires using each request's IP address, in memory,
+          for up to one minute (performance of the service, LGPD art. 7, V);</li>
+        <li>to measure usage in aggregate (number of calls, most used tools, errors and distinct people per day and per
+          month) only with visitor codes, which are anonymized data for us (LGPD, art. 12).</li>
       </ul>
       <p>No data is sold, there are no ads and no profiles of people. Aggregate usage numbers may be published, such as how
         many calculations were made; data about a person, never.</p>
@@ -103,11 +116,12 @@
       <p>The server runs in Oracle's us-ashburn-1 region, in Ashburn, Virginia (United States). Requests to the connector
         are processed there, and the usage records and the disk backups stay in the same region. This is an international
         transfer of data under art. 33 of the LGPD.</p>
-      <p>The transfer is necessary to perform the calculation the person requests (LGPD, art. 33, IX, with art. 7, V). Only
-        the minimum reaches the server: the amounts and dates of the calculation, which are not stored; the IP address, kept
-        only in memory for one minute; and visitor codes, which keep neither the IP nor the original identifier. People who
-        use the connector through ChatGPT or Claude already have their conversation processed in the United States by those
-        platforms, under their own policies.</p>
+      <p>The transfer is necessary to perform the calculation the person requests and to apply the usage limits that are
+        part of the service (LGPD, art. 33, IX, with art. 7, V). Only the minimum reaches the server: the amounts and dates
+        of the calculation, which are not stored; the IP address, kept only in memory for up to one minute; and visitor
+        codes, which are anonymized data and do not come from the IP address. People who use the connector through ChatGPT
+        or Claude already have their conversation processed in the United States by those platforms, under their own
+        policies, and the IP address that reaches the server is the address of those platforms' servers.</p>
 
       <h2>Retention</h2>
       <ul>
@@ -115,7 +129,7 @@
         <li>disk backups: one per day, kept for 3 days; usage records and visitor code secrets may last up to 3 more days
           in them;</li>
         <li>visitor code secrets: replaced every day and every month, as described above;</li>
-        <li>rate limiting: one minute, in memory only;</li>
+        <li>IP address: in memory only, for up to one minute after the last request;</li>
         <li>operational logs: up to the size limit described above;</li>
         <li>performance metrics: 15 days.</li>
       </ul>

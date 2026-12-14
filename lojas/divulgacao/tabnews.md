@@ -23,9 +23,14 @@ comportamento: o assistente para de "completar" uma conta que não tem como sabe
 - **Servidor grátis com 2 processadores.** Sem login, o `/mcp` precisa se defender sozinho: limite por pessoa e por rede,
   limite global, no máximo 2 cálculos ao mesmo tempo com fila curta e tempo máximo por chamada. Quando lota, a resposta é
   rápida: "tente de novo em alguns segundos".
-- **Contar uso sem vigiar ninguém.** Não guardo IP. Para estimar pessoas diferentes, cada chamada gera um código HMAC com um
+- **Contar uso sem vigiar ninguém.** O código de visitante nunca vem do IP: só do código anônimo de usuário que a OpenAI já
+  manda nas chamadas do ChatGPT ou do número aleatório que o conector cria para cada sessão. Cada código é um HMAC com um
   sal que muda todo dia (e outro que muda todo mês); o sal antigo é apagado na virada. Dá para contar quem volta no mês
-  sem conseguir ligar o código a ninguém.
+  sem conseguir ligar o código a ninguém. O IP fica só na memória do limite de uso, por até um minuto.
+- **Confiar, mas conferir.** Qualquer programa pode dizer que é o ChatGPT. A OpenAI e a Anthropic publicam as faixas de IP
+  de onde saem os conectores; o servidor baixa essas listas (a da OpenAI a cada 6 horas, a da Anthropic a cada 24) e
+  guarda a última boa se o download falhar. Quem diz ser plataforma e chama de fora das faixas ganha um limite menor e
+  nunca conta como pessoa.
 
 ## Como sei que a conta está certa
 

@@ -24,9 +24,12 @@ Some design choices:
 - **Runs on a free 2-core VM with no auth**, so `/mcp` defends itself: per-user and per-network rate limits, a global
   cap, at most 2 calculations at a time with a short queue, per-call time limits, a 64 KB body limit, and a fast "try
   again" when it is full.
-- **Usage analytics without storing IPs.** Visitor codes are HMAC-SHA256 with a salt that rotates daily (and another that
-  rotates monthly); the old salt is deleted at rollover. Enough to count returning users within a month, but not to link a
-  code to anyone.
+- **Usage analytics that never use the IP.** Visitor codes are HMAC-SHA256 of OpenAI's anonymized user id or of the
+  connector's own random session number, with a salt that rotates daily (and another that rotates monthly); the old salt
+  is deleted at rollover. Calls with neither are not counted as a visitor. IPs stay in the rate limiter's memory for up to
+  a minute.
+- **Platform claims are checked against the published IP ranges** of OpenAI and Anthropic, refreshed every 6 and 24 hours.
+  A client that claims to be ChatGPT from outside those ranges gets a lower limit and is never counted as a person.
 - **13 read-only tools** with `readOnlyHint`, `destructiveHint: false`, `idempotentHint` and `openWorldHint: false`.
 
 Measured in a test environment against an independent reference: 82/82 fixed cases and 600/600 random cases match to the

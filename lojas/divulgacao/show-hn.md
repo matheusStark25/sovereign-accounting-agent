@@ -19,8 +19,9 @@ penalizes vote rings.
 > handshake versions and the stateless 2026-07-28 version. It runs on a free 2-core VM, so the endpoint has per-user,
 > per-network and global limits, a small worker pool with a short queue, and fails fast with "try again" when full.
 >
-> Privacy: no IPs stored. Usage is estimated with HMAC visitor codes whose salt rotates daily and monthly and is deleted at
-> rollover.
+> Privacy: no IPs stored, and visitor codes never come from the IP. They are HMAC codes of OpenAI's anonymized user id or
+> of the connector's own session number, with a salt that rotates daily and monthly and is deleted at rollover. Clients
+> that claim to be ChatGPT or Claude are checked against the IP ranges those companies publish.
 >
 > Accuracy, measured in a test environment against an independent reference built from the official tables: 82/82 fixed
 > cases and 600/600 random cases match to the cent, plus all 11 official 2026 income tax examples. The first measurement

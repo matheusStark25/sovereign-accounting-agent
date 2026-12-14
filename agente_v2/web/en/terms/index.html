@@ -34,7 +34,7 @@
   <main>
     <section class="texto">
       <h1>Terms of use</h1>
-      <p class="data">Last updated: December 11, 2026.</p>
+      <p class="data">Last updated: December 14, 2026.</p>
       <h2>1. The service</h2>
       <p>Sovereign Accounting Agent is a free connector that performs Brazilian payroll and tax calculations and searches the law, for use in
         MCP-compatible AI assistants. There is no sign-up, charge, sale or advertising inside the connector.</p>
@@ -49,9 +49,11 @@
         <li>found a security issue? Report it through the private channel described in <a href="/en/support/">support</a>.</li>
       </ul>
       <h2>4. Limits and availability</h2>
-      <p>There are per-user and service-wide limits, described in the <a href="/en/docs/#limits">documentation</a>, and
-        they may change. The service is provided as is, with no availability guarantee; it may change or end, with notice
-        on this page whenever possible.</p>
+      <p>The service has usage limits, which are part of it: per user or session, per IP address and service-wide,
+        described in the <a href="/en/docs/#limits">documentation</a>. To apply them, the connector uses each request's IP
+        address in memory only, for up to one minute and without storing it, and checks by IP whether a request that claims
+        to come from ChatGPT or Claude really left those companies' servers. The limits may change. The service is provided
+        as is, with no availability guarantee; it may change or end, with notice on this page whenever possible.</p>
       <h2>5. Code and sources</h2>
       <p>The code is open source, under the MIT license, on <a href="https://github.com/matheusStark25/sovereign-accounting-agent">GitHub</a>. Tables and laws come from
         public official sources, cited in each result.</p>

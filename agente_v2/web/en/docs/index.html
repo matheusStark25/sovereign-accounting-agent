@@ -119,6 +119,9 @@
       <h2 id="limits">Limits</h2>
       <ul>
         <li>30 calls per minute per user or session, and 12 law searches per minute;</li>
+        <li>per IP address: 30 calls per minute for direct connections (Claude Code, Cursor and others); ChatGPT and Claude
+          call from servers shared by many people and get a higher limit, checked against the IP lists that OpenAI and
+          Anthropic publish;</li>
         <li>requests up to 64 KB; up to 10 seconds per calculation and 25 seconds per law search;</li>
         <li>when the service is full, the answer comes right away asking to try again in a few seconds.</li>
       </ul>

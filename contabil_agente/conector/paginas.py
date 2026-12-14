@@ -23,7 +23,7 @@ SITE = f"https://{DOMINIO}"
 ENDERECO = f"{SITE}/mcp"
 REPOSITORIO = "https://github.com/matheusStark25/sovereign-accounting-agent"
 NOME = "Sovereign Accounting Agent"
-ATUALIZADO = {"pt": "11 de dezembro de 2026", "en": "December 11, 2026"}
+ATUALIZADO = {"pt": "14 de dezembro de 2026", "en": "December 14, 2026"}
 WEB = Path(__file__).resolve().parents[2] / "agente_v2" / "web"
 
 # A medição em ambiente de teste (pasta medicao-ganho, scripts/medir_folha.py). Sempre apresentada como teste.
@@ -294,7 +294,7 @@ def _inicio(idioma: str) -> str:
       <div>
         <h2>Privacidade por padrão</h2>
         <p>As ferramentas recebem só valores, datas e opções; campos de nome, CPF ou documento são recusados. O uso é
-          contado com códigos pseudônimos que mudam todo dia e todo mês, sem gravar IP.
+          contado com códigos anônimos que mudam todo dia e todo mês e nunca vêm do endereço IP, que não é gravado.
           <a href="/privacidade/">Política de privacidade</a>.</p>
       </div>
       <div>
@@ -355,7 +355,8 @@ def _inicio(idioma: str) -> str:
       <div>
         <h2>Private by default</h2>
         <p>Tools take only amounts, dates and options; fields for names, tax IDs or documents are rejected. Usage is
-          counted with pseudonymous codes that change every day and every month, without storing IP addresses.
+          counted with anonymous codes that change every day and every month and never come from the IP address, which
+          is not stored.
           <a href="/en/privacy/">Privacy policy</a>.</p>
       </div>
       <div>
@@ -436,6 +437,9 @@ def _docs(idioma: str) -> str:
       <h2 id="limites">Limites</h2>
       <ul>
         <li>30 chamadas por minuto por usuário ou sessão, e 12 consultas à legislação por minuto;</li>
+        <li>por endereço IP: 30 chamadas por minuto para quem conecta direto (Claude Code, Cursor e outros); o ChatGPT e o
+          Claude chamam de servidores compartilhados por muita gente e têm um limite maior, conferido pelas listas de IP que
+          a OpenAI e a Anthropic publicam;</li>
         <li>pedido de até 64 KB; até 10 segundos por cálculo e 25 segundos por consulta à legislação;</li>
         <li>com o serviço cheio, a resposta chega na hora pedindo para tentar de novo em alguns segundos.</li>
       </ul>
@@ -504,6 +508,9 @@ def _docs(idioma: str) -> str:
       <h2 id="limits">Limits</h2>
       <ul>
         <li>30 calls per minute per user or session, and 12 law searches per minute;</li>
+        <li>per IP address: 30 calls per minute for direct connections (Claude Code, Cursor and others); ChatGPT and Claude
+          call from servers shared by many people and get a higher limit, checked against the IP lists that OpenAI and
+          Anthropic publish;</li>
         <li>requests up to 64 KB; up to 10 seconds per calculation and 25 seconds per law search;</li>
         <li>when the service is full, the answer comes right away asking to try again in a few seconds.</li>
       </ul>
@@ -546,19 +553,29 @@ def _privacidade(idioma: str) -> str:
         <li>data e hora (horário de Brasília);</li>
         <li>a ferramenta usada e o resultado (sucesso, dado faltando ou o tipo de erro);</li>
         <li>o tempo de resposta, em milissegundos;</li>
-        <li>o tipo de cliente (Claude, ChatGPT ou outro), o nome que o programa cliente declara (por exemplo,
-          <code>claude-ai</code>) e a versão do protocolo;</li>
-        <li>dois códigos pseudônimos de visitante, um do dia e um do mês, para estimar quantas pessoas diferentes usam o
-          conector e quantas voltam.</li>
+        <li>o tipo de cliente (Claude, ChatGPT, plataforma não verificada ou outro), o nome que o programa cliente declara
+          (por exemplo, <code>claude-ai</code>) e a versão do protocolo; quando o programa diz ser o ChatGPT ou o Claude e o
+          endereço de origem não confirma, também a plataforma que ele disse ser;</li>
+        <li>até dois códigos de visitante, um do dia e um do mês, para estimar quantas pessoas diferentes usam o conector e
+          quantas voltam.</li>
       </ul>
-      <p>Cada código de visitante é um resumo criptográfico (HMAC-SHA256) de um identificador da conexão, feito com um
-        segredo aleatório que é trocado a cada dia (código do dia) e a cada mês (código do mês). O identificador é, nesta
-        ordem: o código anônimo de usuário que o ChatGPT envia; o número aleatório da sessão do conector; ou, quando não
-        há nenhum dos dois, o endereço IP junto com a identificação do programa que fez o pedido. O identificador em si
-        não é gravado. No primeiro uso depois que o dia (ou o mês) vira, o segredo antigo é apagado; a partir daí, nem
-        nós conseguimos ligar um código a um IP ou a uma conta.</p>
-      <p>Também em memória, e nunca em disco, o limite de uso guarda o IP e os códigos de quem chamou no último minuto,
-        para barrar abuso. O que passa de um minuto sem uso é esquecido.</p>
+      <p>Os códigos de visitante nunca vêm do endereço IP. Cada um é um resumo criptográfico (HMAC-SHA256), feito com um
+        segredo aleatório trocado a cada dia (código do dia) e a cada mês (código do mês), de um destes identificadores: o
+        código anônimo de usuário que a OpenAI já manda nas chamadas do ChatGPT, usado só quando o endereço de origem
+        confirma que a chamada saiu dos servidores da OpenAI; ou o número aleatório que o próprio conector cria para cada
+        sessão. Sem nenhum dos dois, a chamada é contada sem código de visitante. O identificador em si não é gravado, e no
+        primeiro uso depois que o dia (ou o mês) vira, o segredo antigo é apagado. Não temos meio próprio de ligar um
+        código a uma pessoa: para nós, os códigos de visitante são dados anonimizados (LGPD, art. 12).</p>
+
+      <h2>O endereço IP</h2>
+      <p>O endereço IP de cada pedido é usado só em memória, e nunca gravado em disco, para duas coisas que fazem parte do
+        serviço: aplicar os limites de uso descritos nos <a href="/termos/">termos de uso</a> e conferir se um pedido que diz
+        vir do ChatGPT ou do Claude saiu mesmo dos servidores dessas empresas, pelas listas de endereços que a OpenAI e a
+        Anthropic publicam. O limite de uso guarda o IP por até um minuto depois do último pedido vindo dele; depois disso,
+        ele é apagado.</p>
+      <p>Quem usa o conector pelo ChatGPT ou pelo Claude não fala direto com o servidor: o pedido sai dos servidores da
+        OpenAI ou da Anthropic, e o IP que chega é o desses servidores, não o da pessoa. No conector, o IP da própria pessoa
+        só chega quando ela liga um programa direto a ele, como o Claude Code.</p>
 
       <h2>Registros técnicos do servidor</h2>
       <p>O servidor não grava registro de acesso: nem o servidor web que recebe as conexões nem a aplicação anotam o
@@ -577,9 +594,11 @@ def _privacidade(idioma: str) -> str:
       <h2>Para que usamos e com que base</h2>
       <ul>
         <li>fazer o cálculo pedido (execução do serviço que a própria pessoa pede, LGPD art. 7º, V);</li>
-        <li>evitar abuso e manter o serviço no ar (legítimo interesse, LGPD art. 7º, IX);</li>
-        <li>medir o uso de forma agregada, como número de chamadas, ferramentas mais usadas, erros e pessoas diferentes
-          por dia e por mês (legítimo interesse).</li>
+        <li>proteger o serviço contra abuso e mantê-lo no ar: os limites de uso fazem parte do serviço, como dizem os
+          <a href="/termos/">termos de uso</a>, e aplicá-los exige usar o IP de cada pedido, em memória, por até um minuto
+          (execução do serviço, LGPD art. 7º, V);</li>
+        <li>medir o uso de forma agregada (número de chamadas, ferramentas mais usadas, erros e pessoas diferentes por dia
+          e por mês) só com os códigos de visitante, que para nós são dados anonimizados (LGPD, art. 12).</li>
       </ul>
       <p>Não há venda de dados, anúncio nem perfil de pessoas. Números agregados de uso podem ser divulgados, por exemplo
         quantos cálculos foram feitos; dados de uma pessoa, nunca.</p>
@@ -593,11 +612,12 @@ def _privacidade(idioma: str) -> str:
       <p>O servidor fica na região us-ashburn-1 da Oracle, em Ashburn, na Virgínia (Estados Unidos). Os pedidos ao conector
         são tratados lá, e o registro de uso e as cópias de segurança do disco ficam na mesma região. Por isso há
         transferência internacional de dados, nos termos do art. 33 da LGPD.</p>
-      <p>A transferência é necessária para fazer o cálculo que a própria pessoa pede (LGPD, art. 33, IX, com o art. 7º, V).
-        Só o mínimo chega ao servidor: os números e as datas do cálculo, que não são gravados; o endereço IP, que fica só na
-        memória por um minuto; e os códigos de visitante, que não guardam o IP nem o identificador original. Quem usa o
-        conector pelo ChatGPT ou pelo Claude já tem a conversa tratada nos Estados Unidos por essas plataformas, conforme as
-        políticas delas.</p>
+      <p>A transferência é necessária para fazer o cálculo que a própria pessoa pede e para aplicar os limites de uso que
+        fazem parte do serviço (LGPD, art. 33, IX, com o art. 7º, V). Só o mínimo chega ao servidor: os números e as datas
+        do cálculo, que não são gravados; o endereço IP, que fica só na memória por até um minuto; e os códigos de
+        visitante, que são dados anonimizados e não vêm do IP. Quem usa o conector pelo ChatGPT ou pelo Claude já tem a
+        conversa tratada nos Estados Unidos por essas plataformas, conforme as políticas delas, e o IP que chega ao servidor
+        é o dos servidores delas.</p>
 
       <h2>Por quanto tempo</h2>
       <ul>
@@ -605,7 +625,7 @@ def _privacidade(idioma: str) -> str:
         <li>cópias de segurança do disco: uma por dia, guardadas por 3 dias; nelas o registro de uso e os segredos dos
           códigos de visitante podem durar até 3 dias a mais;</li>
         <li>segredos dos códigos de visitante: trocados a cada dia e a cada mês, como descrito acima;</li>
-        <li>limite de uso: um minuto, só em memória;</li>
+        <li>endereço IP: só em memória, por até um minuto depois do último pedido;</li>
         <li>registros de funcionamento: até o limite de tamanho descrito acima;</li>
         <li>métricas de desempenho: 15 dias.</li>
       </ul>
@@ -652,19 +672,30 @@ def _privacidade(idioma: str) -> str:
         <li>date and time (Brasília time);</li>
         <li>the tool used and the result (success, missing information or the type of error);</li>
         <li>the response time, in milliseconds;</li>
-        <li>the client type (Claude, ChatGPT or other), the name the client program declares (for example,
-          <code>claude-ai</code>) and the protocol version;</li>
-        <li>two pseudonymous visitor codes, one per day and one per month, to estimate how many different people use the
+        <li>the client type (Claude, ChatGPT, unverified platform or other), the name the client program declares (for
+          example, <code>claude-ai</code>) and the protocol version; when the program says it is ChatGPT or Claude and the
+          source address does not confirm it, also the platform it claimed to be;</li>
+        <li>up to two visitor codes, one per day and one per month, to estimate how many different people use the
           connector and how many come back.</li>
       </ul>
-      <p>Each visitor code is a cryptographic digest (HMAC-SHA256) of a connection identifier, made with a random secret
-        that is replaced every day (daily code) and every month (monthly code). The identifier is, in this order: the
-        anonymous user code that ChatGPT sends; the random number of the connector session; or, when neither exists, the
-        IP address together with the identification of the program that made the request. The identifier itself is not
-        stored. On the first use after the day (or month) turns, the old secret is deleted; from then on, not even we can
-        link a code to an IP address or an account.</p>
-      <p>Also in memory, and never on disk, the rate limiter keeps the IP addresses and codes of callers from the last
-        minute, to stop abuse. Anything idle for more than a minute is forgotten.</p>
+      <p>Visitor codes never come from the IP address. Each one is a cryptographic digest (HMAC-SHA256), made with a random
+        secret that is replaced every day (daily code) and every month (monthly code), of one of these identifiers: the
+        anonymous user code that OpenAI already sends in ChatGPT calls, used only when the source address confirms that the
+        call left OpenAI's servers; or the random number the connector itself creates for each session. When neither
+        exists, the call is counted without a visitor code. The identifier itself is not stored, and on the first use after
+        the day (or month) turns, the old secret is deleted. We have no means of our own to link a code to a person: for
+        us, visitor codes are anonymized data (LGPD, art. 12).</p>
+
+      <h2>The IP address</h2>
+      <p>The IP address of each request is used in memory only, and never written to disk, for two things that are part of
+        the service: applying the usage limits described in the <a href="/en/terms/">terms of use</a>, and checking whether a
+        request that claims to come from ChatGPT or Claude really left those companies' servers, using the address lists
+        that OpenAI and Anthropic publish. The rate limiter keeps an IP address for up to one minute after the last request
+        from it; then it is deleted.</p>
+      <p>People who use the connector through ChatGPT or Claude do not talk to the server directly: the request leaves
+        OpenAI's or Anthropic's servers, and the IP address that arrives is the address of those servers, not the person's.
+        On the connector, a person's own IP address only arrives when they connect a program to it directly, such as
+        Claude Code.</p>
 
       <h2>Server technical logs</h2>
       <p>The server keeps no access log: neither the web server that receives connections nor the application records the
@@ -683,9 +714,11 @@ def _privacidade(idioma: str) -> str:
       <h2>Purposes and legal basis</h2>
       <ul>
         <li>to perform the requested calculation (performance of the service the person requests, LGPD art. 7, V);</li>
-        <li>to prevent abuse and keep the service running (legitimate interest, LGPD art. 7, IX);</li>
-        <li>to measure usage in aggregate, such as number of calls, most used tools, errors and distinct people per day and
-          per month (legitimate interest).</li>
+        <li>to protect the service against abuse and keep it running: the usage limits are part of the service, as the
+          <a href="/en/terms/">terms of use</a> say, and applying them requires using each request's IP address, in memory,
+          for up to one minute (performance of the service, LGPD art. 7, V);</li>
+        <li>to measure usage in aggregate (number of calls, most used tools, errors and distinct people per day and per
+          month) only with visitor codes, which are anonymized data for us (LGPD, art. 12).</li>
       </ul>
       <p>No data is sold, there are no ads and no profiles of people. Aggregate usage numbers may be published, such as how
         many calculations were made; data about a person, never.</p>
@@ -699,11 +732,12 @@ def _privacidade(idioma: str) -> str:
       <p>The server runs in Oracle's us-ashburn-1 region, in Ashburn, Virginia (United States). Requests to the connector
         are processed there, and the usage records and the disk backups stay in the same region. This is an international
         transfer of data under art. 33 of the LGPD.</p>
-      <p>The transfer is necessary to perform the calculation the person requests (LGPD, art. 33, IX, with art. 7, V). Only
-        the minimum reaches the server: the amounts and dates of the calculation, which are not stored; the IP address, kept
-        only in memory for one minute; and visitor codes, which keep neither the IP nor the original identifier. People who
-        use the connector through ChatGPT or Claude already have their conversation processed in the United States by those
-        platforms, under their own policies.</p>
+      <p>The transfer is necessary to perform the calculation the person requests and to apply the usage limits that are
+        part of the service (LGPD, art. 33, IX, with art. 7, V). Only the minimum reaches the server: the amounts and dates
+        of the calculation, which are not stored; the IP address, kept only in memory for up to one minute; and visitor
+        codes, which are anonymized data and do not come from the IP address. People who use the connector through ChatGPT
+        or Claude already have their conversation processed in the United States by those platforms, under their own
+        policies, and the IP address that reaches the server is the address of those platforms' servers.</p>
 
       <h2>Retention</h2>
       <ul>
@@ -711,7 +745,7 @@ def _privacidade(idioma: str) -> str:
         <li>disk backups: one per day, kept for 3 days; usage records and visitor code secrets may last up to 3 more days
           in them;</li>
         <li>visitor code secrets: replaced every day and every month, as described above;</li>
-        <li>rate limiting: one minute, in memory only;</li>
+        <li>IP address: in memory only, for up to one minute after the last request;</li>
         <li>operational logs: up to the size limit described above;</li>
         <li>performance metrics: 15 days.</li>
       </ul>
@@ -755,9 +789,11 @@ def _termos(idioma: str) -> str:
         <li>encontrou uma falha de segurança? Avise pelo canal privado descrito no <a href="/suporte/">suporte</a>.</li>
       </ul>
       <h2>4. Limites e disponibilidade</h2>
-      <p>Há limites de uso por usuário e para o serviço todo, descritos na <a href="/documentacao/#limites">documentação</a>, e eles
-        podem mudar. O serviço é oferecido como está, sem garantia de disponibilidade; pode ser alterado ou encerrado,
-        com aviso nesta página sempre que possível.</p>
+      <p>O serviço tem limites de uso, que fazem parte dele: por usuário ou sessão, por endereço IP e para o serviço todo,
+        descritos na <a href="/documentacao/#limites">documentação</a>. Para aplicá-los, o conector usa o endereço IP de
+        cada pedido só em memória, por até um minuto e sem gravá-lo, e confere pelo IP se um pedido que diz vir do ChatGPT
+        ou do Claude saiu mesmo dos servidores dessas empresas. Os limites podem mudar. O serviço é oferecido como está,
+        sem garantia de disponibilidade; pode ser alterado ou encerrado, com aviso nesta página sempre que possível.</p>
       <h2>5. Código e fontes</h2>
       <p>O código é aberto, sob a licença MIT, no <a href="{REPOSITORIO}">GitHub</a>. As tabelas e as leis vêm de fontes
         oficiais públicas, citadas em cada resultado.</p>
@@ -786,9 +822,11 @@ def _termos(idioma: str) -> str:
         <li>found a security issue? Report it through the private channel described in <a href="/en/support/">support</a>.</li>
       </ul>
       <h2>4. Limits and availability</h2>
-      <p>There are per-user and service-wide limits, described in the <a href="/en/docs/#limits">documentation</a>, and
-        they may change. The service is provided as is, with no availability guarantee; it may change or end, with notice
-        on this page whenever possible.</p>
+      <p>The service has usage limits, which are part of it: per user or session, per IP address and service-wide,
+        described in the <a href="/en/docs/#limits">documentation</a>. To apply them, the connector uses each request's IP
+        address in memory only, for up to one minute and without storing it, and checks by IP whether a request that claims
+        to come from ChatGPT or Claude really left those companies' servers. The limits may change. The service is provided
+        as is, with no availability guarantee; it may change or end, with notice on this page whenever possible.</p>
       <h2>5. Code and sources</h2>
       <p>The code is open source, under the MIT license, on <a href="{REPOSITORIO}">GitHub</a>. Tables and laws come from
         public official sources, cited in each result.</p>

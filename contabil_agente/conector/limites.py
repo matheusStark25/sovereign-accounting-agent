@@ -1,8 +1,12 @@
 """Limite de taxa do conector: janela deslizante por chave, com memória limitada.
 
-O conector recebe chaves vindas da internet (o id anônimo do ChatGPT, a sessão, o IP). Sem teto, um cliente que troca de
-chave a cada pedido faria o dicionário crescer até acabar a memória. Aqui as chaves paradas há mais tempo saem primeiro
+O conector recebe chaves vindas da internet (o código anônimo do ChatGPT, a sessão, o IP). Sem teto, um cliente que troca
+de chave a cada pedido faria o dicionário crescer até acabar a memória. Aqui as chaves paradas há mais tempo saem primeiro
 quando o teto é atingido. O contador é do processo (a API roda num processo só), e as travas deixam usar entre threads.
+
+Uma chave sai da memória um minuto (a janela) depois do último pedido dela, mesmo que nenhum pedido novo chegue: um
+temporizador faz a faxina, e só existe enquanto houver chave guardada. É o que garante a frase da política de privacidade
+de que o IP fica na memória por até um minuto.
 
 Um pedido passa por vários limites (o do usuário, o do IP, o global). ``permitir_todos`` conta o pedido em todos ou em
 nenhum: um pedido barrado pelo limite do usuário não gasta a cota do IP nem a global, que são de outras pessoas também.
@@ -30,6 +34,7 @@ class LimiteDeTaxa:
         self.maximo, self.janela, self.max_chaves, self._relogio = maximo, janela_segundos, max_chaves, relogio
         self._eventos: "OrderedDict[str, Deque[float]]" = OrderedDict()
         self._trava = threading.Lock()
+        self._faxina: Optional[threading.Timer] = None
 
     def permitir(self, chave: str) -> Tuple[bool, int]:
         """``(True, 0)`` e conta o pedido se cabe mais um; senão ``(False, segundos até caber)``, sem contar."""
@@ -70,6 +75,27 @@ class LimiteDeTaxa:
         self._esquecer_paradas(agora)
         while len(self._eventos) > self.max_chaves:
             self._eventos.popitem(last=False)
+        self._agendar_faxina(agora)
+
+    def _agendar_faxina(self, agora: float) -> None:
+        """Marca a próxima faxina para quando vence a chave parada há mais tempo. Sem chave, não há temporizador.
+
+        Quem chama já tirou as chaves vencidas com o mesmo ``agora``, então ``falta`` é sempre positivo. Se o temporizador
+        disparar um instante antes, a faxina não acha nada vencido e marca de novo para o que resta."""
+        if self._faxina is not None or not self._eventos:
+            return
+        ultima_da_mais_antiga = next(iter(self._eventos.values()))[-1]
+        falta = max(0.0, self.janela - (agora - ultima_da_mais_antiga))
+        self._faxina = threading.Timer(falta, self._faxinar)
+        self._faxina.daemon = True
+        self._faxina.start()
+
+    def _faxinar(self) -> None:
+        with self._trava:
+            self._faxina = None
+            agora = self._relogio()
+            self._esquecer_paradas(agora)
+            self._agendar_faxina(agora)
 
     def _esquecer_paradas(self, agora: float) -> None:
         """Tira da memória as chaves sem pedido dentro da janela. A ordem é a do último uso, então as paradas estão no
