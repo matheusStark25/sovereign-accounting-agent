@@ -200,7 +200,7 @@ def test_iniciar_baixa_na_hora_e_cada_lista_no_seu_intervalo():
     assert esperar(lambda: buscar.pedidos.count(URL_CHATGPT) >= 3)
     f.parar()
     assert buscar.pedidos.count(URL_CLAUDE) == 1  # a da Anthropic só na partida; a da OpenAI de novo a cada intervalo
-    assert not any(t.name == "faixas-de-ip" and t.is_alive() for t in threading.enumerate())
+    assert f._linha is not None and not f._linha.is_alive()  # a linha desta instância parou (a de outro objeto não conta)
 
 
 def test_lista_que_falha_e_buscada_de_novo_antes_do_intervalo():
