@@ -392,7 +392,9 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 ```
 
 Nesse cenário a resposta traz `total_proventos` 10566.67, `total_descontos` 313.19, `total_liquido` 10253.48,
-multa de FGTS 5052.8 (40% sobre saldo + depósito rescisório) e depósito rescisório 632.0.
+multa de FGTS 5052.8 e depósito rescisório 632.0. A multa é 40% do saldo para fins rescisórios mais o depósito
+rescisório (Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, § 1º). O `saldo_fgts` é esse saldo, do
+extrato para fins rescisórios, que inclui o que já foi sacado; o saldo atual da conta não serve.
 
 ## Servidor MCP
 

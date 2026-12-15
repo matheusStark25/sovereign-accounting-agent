@@ -44,4 +44,5 @@ class DadosRescisaoCalculo:
     meses_trabalhados_ano: int = 0
     meses_trabalhados_periodo_aquisitivo: int = 0
     meses_trabalhados_total: int = 0
+    # base da multa: o saldo para fins rescisórios, que inclui os saques (não o saldo atual da conta, apesar do nome)
     saldo_fgts_atual: Decimal = Decimal("0.00")

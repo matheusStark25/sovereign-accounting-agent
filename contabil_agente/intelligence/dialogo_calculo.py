@@ -87,7 +87,7 @@ class DialogoCalculo:
         if faltando:
             return self._perguntar(ativo, faltando)
 
-        # saldo do FGTS: pergunta uma única vez quando a multa depende dele
+        # saldo para fins rescisórios do FGTS: pergunta uma única vez quando a multa depende dele
         if (
             tipo == "rescisao"
             and "saldo_fgts" not in dados
@@ -98,7 +98,8 @@ class DialogoCalculo:
             ativo["perguntou_saldo"] = True
             ativo["ultima_pergunta"] = "saldo_fgts"
             return self._resposta(
-                "Tenho tudo para a rescisão, falta só o saldo do FGTS (está no extrato) para calcular a multa. "
+                "Tenho tudo para a rescisão, falta só o saldo para fins rescisórios do FGTS para calcular a multa. Ele está "
+                "no extrato para fins rescisórios e inclui o que já foi sacado; o saldo atual da conta não serve. "
                 "Me diga o valor, ou responda “sem saldo” que eu calculo e deixo a multa como pendente.",
                 "aguardando_dados",
             )

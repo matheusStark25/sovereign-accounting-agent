@@ -8,6 +8,7 @@ import pytest
 
 from contabil_agente.calc import CompetenciaSemTabela, DadosInvalidos, TipoNaoSuportado
 from contabil_agente.calc.rescisao import DadosRescisao, calcular_rescisao, dados_de_dict
+from contabil_agente.calc.texto import formatar_resultado
 
 D = Decimal
 ADM = date(2023, 3, 10)
@@ -135,7 +136,46 @@ def test_acordo_metade_do_aviso_multa_de_20_e_saque_de_80():
 def test_sem_saldo_do_fgts_a_multa_vira_pendencia_e_nao_e_estimada():
     r = calcular_rescisao(base(saldo_fgts=None))
     assert r.fgts["multa"] is None
-    assert any("saldo do FGTS" in p for p in r.pendencias)
+    pedido = next(p for p in r.pendencias if "saldo para fins rescisórios do FGTS" in p)
+    # o pedido diz o que é a base, que ela inclui os saques e por quê, com os dois artigos
+    assert "inclusive o que já foi sacado" in pedido and "o saldo atual da conta não serve" in pedido
+    assert "(Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, § 1º)" in pedido
+    assert "Multa do FGTS (40%): pendente, falta o saldo para fins rescisórios do FGTS (veja as pendências)." in r.explicacao
+
+
+def test_multa_incide_sobre_o_saldo_para_fins_rescisorios_que_inclui_os_saques():
+    # contrato com R$ 12.000,00 depositados (com correção e juros), dos quais R$ 9.000,00 já foram sacados (saque-aniversário):
+    # o saldo atual é 3.000,00, mas o extrato para fins rescisórios traz 12.000,00, porque a lei não deixa descontar os saques
+    # (Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, § 1º, na redação do Decreto 2.430/1997)
+    r = calcular_rescisao(base(saldo_fgts="12000"))
+    # depósito da rescisão: 8% x (1.500 + 3.900 + 2.500) = 632,00, que entra na base (art. 9º, § 3º)
+    # multa: 40% x (12.000,00 + 632,00) = 40% x 12.632,00 = 5.052,80
+    assert r.fgts["multa"] == D("5052.80")
+    linha = next(e for e in r.explicacao if e.startswith("Multa do FGTS"))
+    assert linha.startswith("Multa do FGTS: R$ 5.052,80 = 40% de R$ 12.632,00 (R$ 12.000,00 de saldo para fins rescisórios "
+                            "do FGTS + R$ 632,00 do depósito da rescisão).")
+    assert "sem descontar os saques (Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, § 1º)" in linha
+    assert "inclui os depósitos da rescisão (Decreto 99.684/1990, art. 9º, § 3º)" in linha
+    assert "484-A" not in linha  # metade da multa só no acordo
+    # o resumo também diz a base
+    assert "• Multa de 40% (saldo para fins rescisórios + depósito): R$ 5.052,80" in formatar_resultado("rescisao", r.to_dict())
+    # com o saldo atual (depois do saque), a multa sairia 40% x (3.000 + 632) = 1.452,80: R$ 3.600,00 a menos que o devido
+    assert calcular_rescisao(base(saldo_fgts="3000")).fgts["multa"] == D("1452.80")
+
+
+def test_multa_do_acordo_e_metade_e_cita_o_484a():
+    r = calcular_rescisao(base(tipo="acordo"))
+    # depósito: 8% x (1.500 + 1.950 + 2.250) = 456,00 ; multa 20% x (12.000 + 456) = 20% x 12.456,00 = 2.491,20
+    linha = next(e for e in r.explicacao if e.startswith("Multa do FGTS"))
+    assert linha.startswith("Multa do FGTS: R$ 2.491,20 = 20% de R$ 12.456,00 (R$ 12.000,00 de saldo para fins rescisórios")
+    assert "(Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, § 1º)" in linha
+    assert linha.endswith("No acordo, a multa é a metade (CLT, art. 484-A, I, b).")
+
+
+def test_sem_multa_nao_ha_linha_de_multa_na_explicacao():
+    for tipo, aviso in (("justa_causa", None), ("pedido_demissao", "trabalhado")):
+        r = calcular_rescisao(base(tipo=tipo, aviso_previo=aviso))
+        assert r.fgts["multa"] == D("0") and not any(e.startswith("Multa do FGTS") for e in r.explicacao), tipo
 
 
 def test_ferias_vencidas_normais_e_em_dobro():

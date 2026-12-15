@@ -121,7 +121,7 @@ def _blocos(tipo: str, r: Dict[str, Any], estilo: ParagraphStyle, largura: float
         f = r["fgts"]
         fg = [["FGTS (à parte, pelo empregador)", "", "Valor"], ["Depósito sobre as verbas rescisórias", "", brl(f["deposito_rescisorio"])]]
         if f.get("multa_aliquota"):
-            fg.append([f"Multa rescisória de {int(f['multa_aliquota'] * 100)}%", "", brl(f["multa"]) if f.get("multa") is not None else "pendente (informe o saldo)"])
+            fg.append([f"Multa rescisória de {int(f['multa_aliquota'] * 100)}%", "", brl(f["multa"]) if f.get("multa") is not None else "pendente (ver pendências)"])
         out += [_tabela(fg, cols3)]
     elif tipo == "ferias":
         linhas = [["Item", "Valor"], ["Valor dos dias", brl(r["valor_dias"])], ["1/3 constitucional", brl(r["terco_constitucional"])]]

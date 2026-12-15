@@ -117,8 +117,14 @@ def _definicoes_de_calculo() -> List[Dict[str, Any]]:
                 "aviso_previo": _opcao("Notice period: trabalhado (worked) or indenizado (paid in lieu) for dismissal without "
                                        "cause or agreement; trabalhado or nao_cumprido (not served) for resignation. Not used "
                                        "for justa_causa.", "como foi o aviso prévio", ["trabalhado", "indenizado", "nao_cumprido"]),
-                "saldo_fgts": _dinheiro("FGTS account balance in BRL, used for the fine. Optional: without it the fine is not "
-                                        "calculated and the result says so.", "o saldo do FGTS"),
+                "saldo_fgts": _dinheiro("FGTS balance for termination purposes (saldo para fins rescisórios) in BRL, from "
+                                        "the FGTS statement: every deposit of the employment contract with correction and "
+                                        "interest, including amounts already withdrawn (saque-aniversário, housing). The "
+                                        "current account balance is not the base, because withdrawals cannot be deducted "
+                                        "(Law 8,036/1990, art. 18, § 1; Decree 99,684/1990, art. 9, § 1). The tool adds the "
+                                        "FGTS on the termination pay; if the previous month's deposit is still unpaid, add it "
+                                        "here. Optional: without it the fine is not calculated and the result says so.",
+                                        "o saldo para fins rescisórios do FGTS (inclui os saques)"),
                 "ferias_vencidas": _inteiro("Number of full vacation periods already earned and not taken (0 to 2). Default 0.",
                                             "os períodos de férias vencidas", 0, 2),
                 "dependentes": DEPENDENTES,

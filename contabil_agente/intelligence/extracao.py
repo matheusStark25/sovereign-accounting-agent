@@ -113,6 +113,11 @@ def _valor_apos(norm: str, padrao: str) -> Optional[Decimal]:
     return parse_valor_br(m.group(m.lastindex)) if m else None
 
 
+# a base da multa do FGTS como a pessoa diz: "saldo para fins rescisorios (do fgts)", "saldo (do) fgts para fins
+# rescisorios", "saldo rescisorio do fgts" ou só "saldo do fgts" (o texto já vem em minúsculas e sem acento)
+_SALDO_DA_MULTA = (r"(?:saldo (?:(?:do |de |no )?(?:fgts|fundo de garantia) )?(?:para fins rescisorios|rescisorio)"
+                   r"(?: do (?:fgts|fundo de garantia))?|saldo (?:do |de |no )?(?:fgts|fundo de garantia))")
+
 _MODO_DARF = re.compile(r"\bdarf\b|vencimento|venceu|vencid|\bvence\b|paguei|pagou|pago em|pagamento em")
 _CTX_VENCIMENTO = re.compile(r"(vencimento|venceu|vencid|vence)")
 _CTX_PAGAMENTO = re.compile(r"(pag|quit|recolh)")
@@ -207,12 +212,12 @@ def extrair_dados(mensagem: str) -> Dict[str, Any]:
     if m:
         dados["selic_acumulada"] = parse_valor_br(m.group(1))
 
-    # saldo do FGTS (antes do salário para não confundir os valores)
+    # saldo para fins rescisórios do FGTS, a base da multa (antes do salário para não confundir os valores)
     texto_sem_fgts = norm
-    saldo = _valor_apos(norm, r"saldo (?:do |de |no )?(?:fgts|fundo de garantia)(?: (?:de|e|eh|esta em|:))?")
+    saldo = _valor_apos(norm, _SALDO_DA_MULTA + r"(?: (?:de|e|eh|esta em|:))?")
     if saldo is not None:
         dados["saldo_fgts"] = saldo
-        texto_sem_fgts = re.sub(r"saldo (?:do |de |no )?(?:fgts|fundo de garantia)[^\d]{0,25}(?:r\$ ?)?[\d.,]+", " ", norm)
+        texto_sem_fgts = re.sub(_SALDO_DA_MULTA + r"[^\d]{0,25}(?:r\$ ?)?[\d.,]+", " ", norm)
     elif re.search(r"(sem|nao sei o|nao tenho o|nao tenho) (o )?saldo|saldo (nao sei|desconhecido)", norm):
         dados["recusou_saldo_fgts"] = True
 

@@ -75,6 +75,16 @@ def test_rescisao_completa_em_uma_unica_mensagem():
     assert r["dados_calculados"]["total_liquido"] == 10253.48
 
 
+def test_pede_o_saldo_para_fins_rescisorios_e_entende_a_resposta_com_essas_palavras():
+    d, estado = novo()
+    r = d.processar(estado, "rescisão sem justa causa salário 3000 admitido em 10/03/2023 demitido em 15/09/2026 aviso indenizado")
+    assert "saldo para fins rescisórios do FGTS" in r["resposta"]
+    assert "inclui o que já foi sacado; o saldo atual da conta não serve" in r["resposta"]
+    r = d.processar(estado, "o saldo para fins rescisórios do FGTS é R$ 12.000,00")
+    assert r["status"] == "ok"
+    assert r["dados_calculados"]["fgts"]["multa"] == 5052.80  # 40% x (12.000,00 + 632,00)
+
+
 def test_sem_saldo_do_fgts_calcula_e_deixa_pendencia():
     d, estado = novo()
     d.processar(estado, "rescisão sem justa causa salário 3000 admitido em 10/03/2023 demitido em 15/09/2026 aviso indenizado")

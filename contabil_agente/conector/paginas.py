@@ -52,12 +52,14 @@ FERRAMENTAS: Tuple[Ferramenta, ...] = (
     Ferramenta("calcular_rescisao", "Rescisão trabalhista",
                "Saldo de salário, aviso prévio proporcional, férias vencidas e proporcionais com 1/3, 13º proporcional, "
                "multa do FGTS, INSS e IRRF, com a base legal de cada verba. Todos os tipos de desligamento.",
-               "salário, tipo de rescisão, datas de admissão e de demissão; opcionais: aviso prévio, saldo do FGTS, "
+               "salário, tipo de rescisão, datas de admissão e de demissão; opcionais: aviso prévio, saldo para fins "
+               "rescisórios do FGTS (inclui os saques), "
                "períodos de férias vencidas, dependentes, adicionais, médias de variáveis, pensão",
                "Employment termination (CLT)",
                "Salary balance, proportional notice, overdue and proportional vacation with the 1/3 bonus, proportional "
                "13th salary, FGTS fine, INSS and IRRF, each item with its legal basis. Every termination type.",
-               "salary, termination type, hiring and termination dates; optional: notice, FGTS balance, overdue vacation "
+               "salary, termination type, hiring and termination dates; optional: notice, FGTS balance for termination "
+               "purposes (withdrawals included), overdue vacation "
                "periods, dependents, fixed additions, variable averages, alimony"),
     Ferramenta("calcular_ferias", "Férias",
                "Salário de férias, 1/3 constitucional, abono pecuniário (até 10 dias vendidos), INSS e IRRF.",

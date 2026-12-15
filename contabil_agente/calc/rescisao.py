@@ -10,7 +10,9 @@ Regras implementadas (conferir com o contador em casos especiais):
 * Justa causa: saldo de salário e férias vencidas (+1/3). Sem 13º, férias proporcionais, aviso nem multa.
 * Pedido de demissão: sem aviso indenizado nem multa; aviso não cumprido pode ser descontado (CLT 487, §2º).
 * Acordo (CLT 484-A): metade do aviso indenizado, multa de 20% e saque de 80% do FGTS.
-* A multa do FGTS só é calculada com o saldo informado; sem saldo, vira pendência (nunca é estimada).
+* Multa do FGTS: 40% (20% no acordo) do saldo para fins rescisórios, que inclui o que já foi sacado, mais o depósito
+  da rescisão (Lei 8.036/1990, art. 18, § 1º; Decreto 99.684/1990, art. 9º, §§ 1º e 3º). Sem esse saldo, a multa
+  vira pendência (nunca é estimada).
 """
 
 from __future__ import annotations
@@ -22,7 +24,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import datas
 from .errors import DadosInvalidos, TipoNaoSuportado
-from .fgts import ALIQUOTA_FGTS, ALIQUOTA_MULTA
+from .fgts import (
+    ALIQUOTA_FGTS,
+    ALIQUOTA_MULTA,
+    BASE_LEGAL_DA_MULTA,
+    BASE_LEGAL_DA_MULTA_NO_ACORDO,
+    PEDIDO_DO_SALDO_DA_MULTA,
+    ROTULO_SALDO_DA_MULTA,
+)
 from .inss import calcular_inss
 from .irrf import calcular_irrf_mensal
 from .money import ZERO, D, nao_negativo, q2
@@ -79,7 +88,7 @@ class DadosRescisao:
     variaveis_mes: Decimal = ZERO  # variáveis do mês da rescisão (somam ao saldo de salário)
     dependentes_irrf: int = 0
     pensao_alimenticia: Decimal = ZERO
-    saldo_fgts: Optional[Decimal] = None  # do extrato; sem ele a multa fica pendente
+    saldo_fgts: Optional[Decimal] = None  # saldo para fins rescisórios (inclui os saques); sem ele a multa fica pendente
     periodos_ferias_vencidas: int = 0
     periodos_ferias_vencidas_em_dobro: int = 0
     adiantamento_13: Decimal = ZERO  # 13º já pago (1ª parcela)
@@ -126,7 +135,7 @@ class DadosRescisao:
             pensao_alimenticia=nao_negativo(D(self.pensao_alimenticia, "pensão"), "pensão"),
             saldo_fgts=None
             if self.saldo_fgts is None
-            else nao_negativo(D(self.saldo_fgts, "saldo do FGTS"), "saldo do FGTS"),
+            else nao_negativo(D(self.saldo_fgts, ROTULO_SALDO_DA_MULTA), ROTULO_SALDO_DA_MULTA),
             periodos_ferias_vencidas=int(self.periodos_ferias_vencidas),
             periodos_ferias_vencidas_em_dobro=int(self.periodos_ferias_vencidas_em_dobro),
             adiantamento_13=nao_negativo(D(self.adiantamento_13, "adiantamento de 13º"), "adiantamento de 13º"),
@@ -395,10 +404,7 @@ def calcular_rescisao(dados: DadosRescisao, caminho_tabelas: Optional[str] = Non
     multa: Optional[Decimal] = None
     if aliquota_multa > 0:
         if dados.saldo_fgts is None:
-            pend.append(
-                "Informe o saldo do FGTS (do extrato) para calcular a multa rescisória. "
-                "O motor não estima esse valor."
-            )
+            pend.append(PEDIDO_DO_SALDO_DA_MULTA)
         else:
             multa = q2((dados.saldo_fgts + fgts_rescisorio) * aliquota_multa)
     else:
@@ -428,6 +434,18 @@ def calcular_rescisao(dados: DadosRescisao, caminho_tabelas: Optional[str] = Non
         explic.append(f"{v.descricao}: {_reais(v.valor)} = {v.memoria}.")
     for d in descontos:
         explic.append(f"{d.descricao}: {_reais(d.valor)} ({d.memoria}).")
+    if aliquota_multa > 0:
+        percentual = f"{int(aliquota_multa * 100)}%"
+        if multa is None:
+            explic.append(f"Multa do FGTS ({percentual}): pendente, falta o {ROTULO_SALDO_DA_MULTA} (veja as pendências).")
+        else:
+            explic.append(
+                f"Multa do FGTS: {_reais(multa)} = {percentual} de {_reais(dados.saldo_fgts + fgts_rescisorio)} "
+                f"({_reais(dados.saldo_fgts)} de {ROTULO_SALDO_DA_MULTA} + {_reais(fgts_rescisorio)} do depósito da "
+                "rescisão). A base é o total dos depósitos do contrato, com correção e juros, sem descontar os saques "
+                f"({BASE_LEGAL_DA_MULTA}), e inclui os depósitos da rescisão (Decreto 99.684/1990, art. 9º, § 3º)."
+                + (f" No acordo, a multa é a metade ({BASE_LEGAL_DA_MULTA_NO_ACORDO})." if tipo == "acordo" else "")
+            )
     avisos.append(
         "IRRF: usa a opção mais vantajosa entre as deduções legais e o desconto simplificado, "
         "e a redução do art. 3º-A da Lei 9.250/1995 quando aplicável."

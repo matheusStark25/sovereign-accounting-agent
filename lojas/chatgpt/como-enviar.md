@@ -55,7 +55,7 @@ O Claude faz estes passos pela sessão do Matheus no Chrome, com o OK dele para 
    - Ferramenta: `calcular_irrf`
    - Esperado: Calls calcular_irrf with salario 6000, dependentes 1 and competencia 2026-01. The answer shows the INSS considered (R$ 641,51), the calculation base (R$ 5.168,90), the table tax (R$ 512,72), the Law 15,270/2025 reduction (R$ 179,75) and IRRF of R$ 332,97, naming the table used.
 2. **Termination pay for a dismissal without cause, with indemnified notice and the FGTS fine.**
-   - Prompt: Calcule a rescisão de um empregado demitido sem justa causa: salário R$ 3.500, admitido em 10/03/2022, desligado em 15/10/2026, aviso prévio indenizado, saldo do FGTS R$ 9.800.
+   - Prompt: Calcule a rescisão de um empregado demitido sem justa causa: salário R$ 3.500, admitido em 10/03/2022, desligado em 15/10/2026, aviso prévio indenizado, saldo para fins rescisórios do FGTS R$ 9.800.
    - Ferramenta: `calcular_rescisao`
    - Esperado: Calls calcular_rescisao. The answer lists each item with its legal basis, including 15 days of salary balance and a 42-day indemnified notice (30 days plus 3 per full year), with total earnings R$ 13.358,33, deductions R$ 406,79, net pay R$ 12.951,54 and the 40% FGTS fine of R$ 4.235,47.
 3. **Vacation pay with the constitutional one-third bonus.**

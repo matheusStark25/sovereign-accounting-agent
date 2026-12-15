@@ -400,7 +400,10 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 ```
 
 In this scenario the response has `total_proventos` 10566.67, `total_descontos` 313.19, `total_liquido` 10253.48, an
-FGTS penalty of 5052.8 (40% of the balance plus the termination deposit) and a termination deposit of 632.0.
+FGTS penalty of 5052.8 and a termination deposit of 632.0. The penalty is 40% of the FGTS balance for termination
+purposes plus the termination deposit (Law 8,036/1990, art. 18, § 1; Decree 99,684/1990, art. 9, § 1). `saldo_fgts` is
+that balance, from the FGTS statement for termination purposes, which includes amounts already withdrawn; the current
+account balance is not the base.
 
 ## MCP server
 

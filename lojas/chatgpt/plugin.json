@@ -82,7 +82,7 @@
             },
             {
               "description": "Termination pay for a dismissal without cause, with indemnified notice and the FGTS fine.",
-              "prompt": "Calcule a rescisão de um empregado demitido sem justa causa: salário R$ 3.500, admitido em 10/03/2022, desligado em 15/10/2026, aviso prévio indenizado, saldo do FGTS R$ 9.800.",
+              "prompt": "Calcule a rescisão de um empregado demitido sem justa causa: salário R$ 3.500, admitido em 10/03/2022, desligado em 15/10/2026, aviso prévio indenizado, saldo para fins rescisórios do FGTS R$ 9.800.",
               "tools_triggered": "calcular_rescisao",
               "expected_behavior": "Calls calcular_rescisao. The answer lists each item with its legal basis, including 15 days of salary balance and a 42-day indemnified notice (30 days plus 3 per full year), with total earnings R$ 13.358,33, deductions R$ 406,79, net pay R$ 12.951,54 and the 40% FGTS fine of R$ 4.235,47."
             },

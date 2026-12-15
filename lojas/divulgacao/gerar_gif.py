@@ -28,7 +28,8 @@ PEDIDOS = [
      {"salario": 6000, "dependentes": 1, "competencia": "2026-01"},
      [("INSS considerado", "inss_considerado"), ("Base de cálculo", "base_calculo"), ("Imposto pela tabela", "imposto_tabela"),
       ("Redução da Lei 15.270", "reducao"), ("IRRF", "irrf")]),
-    ("Rescisão sem justa causa: salário R$ 3.500, de 10/03/2022 a 15/10/2026, aviso indenizado, FGTS R$ 9.800",
+    ("Rescisão sem justa causa: salário R$ 3.500, de 10/03/2022 a 15/10/2026, aviso indenizado, saldo para fins "
+     "rescisórios do FGTS R$ 9.800",
      "calcular_rescisao",
      {"salario": 3500, "tipo_rescisao": "sem_justa_causa", "data_admissao": "2022-03-10", "data_demissao": "2026-10-15",
       "aviso_previo": "indenizado", "saldo_fgts": 9800},

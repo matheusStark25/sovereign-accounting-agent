@@ -165,7 +165,8 @@ class Ferramentas:
             f("calcular",
               "Faz um cálculo trabalhista ou tributário com o motor do sistema (aritmética decimal, tabelas oficiais). Use SEMPRE que a "
               "resposta envolver valor em reais. Campos por tipo: rescisao (salario, tipo_rescisao: sem justa causa|justa causa|pedido de "
-              "demissão|acordo, data_admissao e data_demissao DD/MM/AAAA, aviso_previo: trabalhado|indenizado, saldo_fgts opcional); "
+              "demissão|acordo, data_admissao e data_demissao DD/MM/AAAA, aviso_previo: trabalhado|indenizado, saldo_fgts opcional: "
+              "o saldo para fins rescisórios do FGTS, que inclui os saques, não o saldo atual); "
               "ferias (salario, dias_ferias, dias_vendidos opcional); decimo_terceiro (salario, meses 1-12); inss, irrf, fgts (salario, "
               "dependentes opcional); folha (salario, horas_extras, dependentes, outros_descontos opcionais); prolabore (prolabore); gps "
               "(tipo_gps: contribuinte_individual|facultativo|plano_simplificado|baixa_renda, base); das_mei (atividade_mei: "

@@ -189,7 +189,7 @@ class ToolCalculo(BaseSovereignTool):
         if funcionario.periculosidade:
             adicionais += q2(salario * _ADICIONAL_PERICULOSIDADE)
 
-        saldo_fgts = D(rescisao.saldo_fgts_atual or 0, "saldo do FGTS")
+        saldo_fgts = D(rescisao.saldo_fgts_atual or 0, "saldo para fins rescisórios do FGTS")
         dados = DadosRescisao(
             tipo=tipo,
             data_admissao=funcionario.data_admissao,

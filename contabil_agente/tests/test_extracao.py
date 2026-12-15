@@ -42,6 +42,18 @@ def test_saldo_do_fgts_nao_vira_salario():
     assert d["salario"] == D("3000")
 
 
+@pytest.mark.parametrize("frase", [
+    "saldo para fins rescisórios do FGTS de R$ 12.000 e salário 3000",
+    "salário 3000, saldo do FGTS para fins rescisórios: 12.000",
+    "saldo rescisório do FGTS 12 mil, salário de 3000",
+    "o saldo para fins rescisórios é R$ 12.000,00 e o salário é 3000",
+])
+def test_saldo_para_fins_rescisorios_e_a_base_da_multa_e_nao_vira_salario(frase):
+    d = ex.extrair_dados(frase)
+    assert d["saldo_fgts"] == D("12000")
+    assert d["salario"] == D("3000")
+
+
 def test_duas_datas_sem_contexto_a_mais_antiga_e_admissao():
     d = ex.extrair_dados("trabalhou de 01/02/2020 até 30/06/2026")
     assert d["data_admissao"] == "2020-02-01" and d["data_demissao"] == "2026-06-30"

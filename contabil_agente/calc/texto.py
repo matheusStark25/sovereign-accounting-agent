@@ -48,9 +48,9 @@ def _linhas_rescisao(r: Dict[str, Any]) -> List[str]:
     linhas.append(f"• Depósito sobre as verbas rescisórias: {brl(f['deposito_rescisorio'])}")
     if f.get("multa_aliquota"):
         if f.get("multa") is None:
-            linhas.append(f"• Multa de {int(f['multa_aliquota'] * 100)}%: informe o saldo do FGTS para calcular")
+            linhas.append(f"• Multa de {int(f['multa_aliquota'] * 100)}%: informe o saldo para fins rescisórios do FGTS")
         else:
-            linhas.append(f"• Multa de {int(f['multa_aliquota'] * 100)}%: {brl(f['multa'])}")
+            linhas.append(f"• Multa de {int(f['multa_aliquota'] * 100)}% (saldo para fins rescisórios + depósito): {brl(f['multa'])}")
     linhas.append(f"• Saque do FGTS: {r['direitos']['saque_fgts_percentual']}%")
     if r["direitos"]["seguro_desemprego"]:
         linhas.append("• Seguro-desemprego: possível, sujeito aos requisitos legais")

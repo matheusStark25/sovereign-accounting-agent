@@ -179,7 +179,7 @@ def _conferir_trct(d: Dict[str, Any], c: Conteudo) -> Tuple[List[Alerta], Dict[s
             alertas.append(Alerta("liquido_nao_fecha", f"Bruto − descontos = {esperado}, mas o líquido é {d['liquido']}.", "erro"))
     if "data_admissao" in d and "data_demissao" in d and d["data_demissao"] < d["data_admissao"]:
         alertas.append(Alerta("datas_invertidas", "A data de demissão é anterior à de admissão.", "erro"))
-    alertas.append(Alerta("recalculo_completo", "Para recalcular a rescisão inteira, informe tipo, aviso e saldo do FGTS ao motor de cálculo.", "info"))
+    alertas.append(Alerta("recalculo_completo", "Para recalcular a rescisão inteira, informe tipo, aviso e o saldo para fins rescisórios do FGTS (inclui os saques) ao motor de cálculo.", "info"))
     return alertas, calculos
 
 

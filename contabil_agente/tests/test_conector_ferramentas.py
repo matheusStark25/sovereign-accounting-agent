@@ -85,6 +85,20 @@ def test_os_numeros_sao_os_do_motor_de_calculo(catalogo, ferramenta, tipo, argum
     assert resultado["aviso"] == AVISO
 
 
+def test_saldo_fgts_pede_o_saldo_para_fins_rescisorios_sem_mudar_nome_nem_anotacoes(catalogo):
+    rescisao = definicao(catalogo, "calcular_rescisao")
+    descricao = rescisao["inputSchema"]["properties"]["saldo_fgts"]["description"]
+    for trecho in ("FGTS balance for termination purposes (saldo para fins rescisórios)", "including amounts already withdrawn",
+                   "The current account balance is not the base, because withdrawals cannot be deducted",
+                   "(Law 8,036/1990, art. 18, § 1; Decree 99,684/1990, art. 9, § 1)", "Optional"):
+        assert trecho in descricao, trecho
+    # só a descrição mudou: o nome da ferramenta, o do parâmetro, o título e as anotações são os de antes
+    assert rescisao["name"] == "calcular_rescisao" and rescisao["title"] == "Calcular rescisão trabalhista"
+    assert rescisao["annotations"] == {"title": "Calcular rescisão trabalhista", "readOnlyHint": True, "destructiveHint": False,
+                                       "idempotentHint": True, "openWorldHint": False}
+    assert "saldo_fgts" not in rescisao["inputSchema"]["required"]
+
+
 def test_rescisao_renomeia_ferias_vencidas_para_o_motor(catalogo):
     argumentos = {"salario": 3000, "tipo_rescisao": "pedido_demissao", "data_admissao": "2020-01-10", "data_demissao": "2026-12-05",
                   "aviso_previo": "trabalhado", "ferias_vencidas": 1}
